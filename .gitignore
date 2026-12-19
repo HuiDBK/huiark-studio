@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.studio/
+.DS_Store
+.env*
+secrets/
+config/*
+!config/*.example.json
+*.sqlite*
+*.pem
+*.key
+*.log
+*.mp4

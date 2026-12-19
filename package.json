@@ -1,0 +1,19 @@
+{
+  "name": "huiark-studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit",
+    "start": "node --experimental-sqlite dist/studio/main.js",
+    "demo": "node examples/video-adapter/mock.mjs examples/video-adapter/task.json",
+    "privacy": "node scripts/privacy-scan.mjs",
+    "test": "npm run build && node --experimental-sqlite --test scripts/smoke.test.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.15",
+    "typescript": "5.9.3"
+  }
+}

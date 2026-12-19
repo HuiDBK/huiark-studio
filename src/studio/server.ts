@@ -1,0 +1,169 @@
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { closeSync, createReadStream, readFileSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { Desk } from "./desk.js";
+import { Library, checkedFD, read, type Video, type Roots } from "./library.js";
+import type { VideoStore } from "./cache.js";
+import { touchIcon } from "./touch-icon.js";
+import { page, css } from "./ui.js";
+
+export const studioPort = 43131;
+const openFinder = async (target: string, select: boolean) => {
+  if (process.platform !== "darwin") throw Error("Finder unavailable");
+  await promisify(execFile)("/usr/bin/open", select ? ["-R", target] : [target], { timeout: 5000 });
+};
+
+function stream(req: IncomingMessage, res: ServerResponse, v: Video) {
+  const size = v.bytes;
+  let start = 0,
+    end = size - 1;
+  const range = req.headers.range;
+  if (range !== undefined) {
+    const parts = /^bytes=(\d*)-(\d*)$/.exec(range);
+    if (parts) {
+      start = parts[1] ? Number(parts[1]) : Math.max(0, size - Number(parts[2]));
+      if (parts[1] && parts[2]) end = Math.min(end, Number(parts[2]));
+    }
+    if (!parts || start > end || !Number.isSafeInteger(start)) {
+      res.writeHead(416, { "Content-Range": "bytes */" + size }).end();
+      return;
+    }
+  }
+  const fd = checkedFD(v);
+  res.setHeader("Accept-Ranges", "bytes");
+  if (range) res.setHeader("Content-Range", `bytes ${start}-${end}/${size}`);
+  res.writeHead(range ? 206 : 200, { "Content-Type": "video/mp4", "Content-Length": end - start + 1 });
+  if (req.method === "HEAD") {
+    closeSync(fd);
+    res.end();
+    return;
+  }
+  const body = createReadStream(v.path, { fd, start, end });
+  body.on("error", () => res.destroy());
+  res.once("close", () => body.destroy());
+  body.pipe(res);
+}
+
+export async function startStudio(store: VideoStore, roots: Roots, port = studioPort, open = openFinder) {
+  const library = new Library(roots, store);
+  const navigation = readFileSync(new URL("./navigation.mjs", import.meta.url));
+  const client = readFileSync(new URL("./client.mjs", import.meta.url));
+  const workPeek = readFileSync(new URL("./work-peek.mjs", import.meta.url));
+  const viewer = readFileSync(new URL("./viewer.mjs", import.meta.url));
+  const transport = readFileSync(new URL("./transport.mjs", import.meta.url));
+  const copy = readFileSync(new URL("./copy.mjs", import.meta.url));
+  let origin: string, desk: Desk;
+  async function route(req: IncomingMessage, res: ServerResponse) {
+    const path = req.url ?? "";
+    res.setHeader(
+      "Content-Security-Policy",
+      "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'none'",
+    );
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+    res.setHeader("Referrer-Policy", "same-origin");
+    res.setHeader("Cache-Control", "no-store");
+    const send = (body: string | Buffer, type: string) => res.writeHead(200, { "Content-Type": type }).end(body);
+    const json = (value: unknown) => send(JSON.stringify(value), "application/json; charset=utf-8");
+    const fail = (status: number) => res.writeHead(status).end();
+    const site = req.headers["sec-fetch-site"];
+    const post = req.method === "POST";
+    if (!desk) return fail(403);
+    if (
+      "http://" + req.headers.host !== origin ||
+      (req.headers.origin && req.headers.origin !== origin) ||
+      (site && site !== "none" && site !== "same-origin" && !(path === "/" && !post)) ||
+      (post && (req.headers.origin !== origin || req.headers["x-huiark"] !== "studio"))
+    )
+      return fail(403);
+    if (!post && req.method !== "GET" && req.method !== "HEAD") return fail(405);
+    if (!post) {
+      if (path === "/") {
+        return send(page, "text/html; charset=utf-8");
+      }
+      if (path === "/apple-touch-icon.png" || path === "/apple-touch-icon-precomposed.png")
+        return send(touchIcon, "image/png");
+      if (path === "/mark.svg")
+        return send(
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36"><path fill="#e35424" d="M2 9 11 4V17L2 22ZM2 25 34 7V18L2 35ZM25 23 34 18V30L25 35Z"/></svg>',
+          "image/svg+xml",
+        );
+      if (path === "/studio.css") return send(css, "text/css; charset=utf-8");
+      if (path === "/navigation.mjs") return send(navigation, "text/javascript; charset=utf-8");
+      if (path === "/client.mjs") return send(client, "text/javascript; charset=utf-8");
+      if (path === "/work-peek.mjs") return send(workPeek, "text/javascript; charset=utf-8");
+      if (path === "/viewer.mjs") return send(viewer, "text/javascript; charset=utf-8");
+      if (path === "/transport.mjs") return send(transport, "text/javascript; charset=utf-8");
+      if (path === "/copy.mjs") return send(copy, "text/javascript; charset=utf-8");
+      if (path === "/library") return json({ videos: library.scan(), selected: desk.selected(), finder: process.platform === "darwin" });
+    } else if (path === "/desk") {
+      await open(desk.root, false);
+      return json({ ok: true });
+    }
+    const match = /^\/(video|poster|info|extra|prepare|reveal)\/([a-f0-9]{32})(?:\/(\d+))?$/.exec(path);
+    if (!match) return fail(404);
+    const [, action, id, index] = match;
+    const v = library.videos.get(id);
+    if (!v || (index !== undefined && action !== "extra")) return fail(404);
+    if (post !== ["prepare", "reveal"].includes(action)) return fail(405);
+    if (action === "video") return stream(req, res, v);
+    if (action === "poster") return send(await library.poster(v), "image/jpeg");
+    if (action === "info") return json(await library.info(v));
+    if (action === "extra") {
+      const ref = v.extras[Number(index)];
+      if (!ref) return fail(404);
+      return send(
+        read(ref),
+        ref.path.endsWith(".md")
+          ? "text/plain; charset=utf-8"
+          : ref.path.endsWith(".png")
+            ? "image/png"
+            : "image/jpeg",
+      );
+    }
+    closeSync(checkedFD(v));
+    if (action === "reveal") {
+      await open(v.path, true);
+      return json({ ok: true });
+    }
+    const target = desk.prepare(v);
+    const opened = await open(target, false).then(
+      () => true,
+      () => false,
+    );
+    return json({ opened });
+  }
+  const server = createServer((req, res) => {
+    void route(req, res).catch(() => {
+      if (res.headersSent) res.destroy();
+      else res.writeHead(409).end();
+    });
+  });
+  server.requestTimeout = 15000;
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, "127.0.0.1", () => {
+      server.off("error", reject);
+      resolve();
+    });
+  });
+  server.on("error", () => console.warn(JSON.stringify({ event: "studio_http_error" })));
+  const close = () => new Promise<void>((resolve) => {
+    const deadline = setTimeout(() => server.closeAllConnections(), 5000).unref();
+    server.close(() => {
+      clearTimeout(deadline);
+      resolve();
+    });
+  });
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string") throw Error("studio bind failed");
+    origin = "http://127.0.0.1:" + address.port;
+    desk = new Desk(library.workspace, origin);
+    return { origin, close };
+  } catch (e) {
+    await close();
+    throw e;
+  }
+}

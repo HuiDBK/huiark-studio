@@ -2,6 +2,39 @@
 
 本地视频工作台。浏览成片、比较版本、预览封面和平台文案，一键在「HuiArk 发布台」准备文件。准备操作不会上传或发布。
 
+## 我为什么做这个工作台
+
+### 先把散落的成片收进飞书
+
+我把家里的 Mac 当个人服务器，跑 AI 视频工作流。片子越做越多，成片、封面、脚本散了一地。想让一条视频「一鱼多吃」，发到几个平台，光是弄清哪版发过、哪版还缺文案，就得翻好几个目录。
+
+更麻烦的是，人在公司，成片还在家里。用 QQ 转发给自己，大文件有体积限制，过几天又得翻聊天记录。我就免费开了飞书团队版，用云盘存素材，文档放脚本和各平台文案，多维表格做总控台。每条作品占一行，点进去就能看详情。这一步没租服务器，也没做内网穿透。
+
+![飞书多维表格中的作品总览与平台视图](docs/images/03-feishu-bitable-hub.png)
+
+![从作品记录打开的飞书详情文档](docs/images/04-feishu-wiki-detail.png)
+
+### 回到电脑上，少翻几层 Finder
+
+手机上能看到成片了，可要仔细审片、来回比较几个版本，还是电脑大屏更快。偏偏选好版本后，又得在 Finder 里一层层找原件。
+
+于是我做了桌面 Web 工作台 HuiArk Studio。先在作品库里挑版本，审完点「定位原件」，Finder 就会打开所在目录并选中文件。我把视频拖进发布页，再从工作台右侧一键复制对应平台的文案，最后自己确认发布。
+
+![桌面作品库中的视频和版本](docs/images/01-studio-desktop-library.png)
+
+![桌面审片界面和右侧平台文案](docs/images/02-studio-desktop-review.png)
+
+### 躺下以后，也能看刚跑完的片子
+
+最想用手机审片的时候，是睡前已经躺下，Mac 刚好跑完一版。我只想看一遍效果，实在不想再爬起来开电脑。于是我适配了手机屏幕，先接通家里的局域网，又给自己配了私网入口。
+
+现在在家走局域网直连，加载更快。出门通过私网看 Studio，飞书继续当云端素材库和总控台。下面是我的使用效果，默认启动只开放本机访问，远程入口需要自行配置。
+
+<p>
+  <img src="docs/images/05-studio-mobile-library.png" width="40%" alt="手机端作品库">
+  <img src="docs/images/06-studio-mobile-preview.png" width="40%" alt="手机端成片预览">
+</p>
+
 ## 快速启动
 
 推荐 macOS、Node.js 22.13+ 和 npm。安装带 libx264 的 FFmpeg，确保 ffmpeg 与 ffprobe 可执行。工作目录应支持符号链接。Finder 定位功能仅在 macOS 启用。
@@ -28,6 +61,15 @@ npm start
 }
 ```
 
+## 可选接入飞书 · Agent-Native 三句话协作法
+
+1. 免费创建飞书团队，在团队里建一个自建应用，按需开启机器人或智能体能力。
+2. 用 Codex、Claude Code 或 Cursor 打开本仓，把下面这句话交给 AI。
+   > 请读[飞书字段规范](docs/feishu-hub-schema.md)和[操作模板](templates/feishu-hub/SKILL.template.md)，按[视频适配器示例](examples/video-adapter/README.md)帮我配置九列和平台视图，先给我一条记录预览和所需权限清单，等我确认再写入。
+3. 如果连接器报权限不足，让 AI 根据报错指出缺哪项应用权限或文档访问权，只补齐本次操作需要的权限，再核对结果。
+
+本地示例只输出预览。实际写入需要自行接入连接器，凭据留在本机凭据存储中。
+
 ## Open Core 边界与扩展
 
 公开部分包括工作台、[视频适配器契约](examples/video-adapter/README.md)、[飞书字段规范](docs/feishu-hub-schema.md)和操作模板。个人素材、账号、自动化生产流程及平台连接器由使用者自行管理。工作台启动无需外部凭据。
@@ -37,36 +79,3 @@ npm start
 ## 本地验证
 
 `npm run typecheck` 检查 TypeScript，`npm test` 构建并在临时目录测试生成、浏览和准备发布。提交前执行 `npm run privacy`，扫描 Git 暂存区及工作区中未被忽略的文件。命中时非零退出。规则匹配无法识别所有敏感信息，仍需复核差异。
-
-## 首版完整文件清单
-
-```text
-.gitignore
-AGENTS.md
-README.md
-config/feishu-hub.example.json
-docs/feishu-hub-schema.md
-examples/video-adapter/README.md
-examples/video-adapter/mock.mjs
-examples/video-adapter/task.json
-package-lock.json
-package.json
-scripts/privacy-scan.mjs
-scripts/smoke.test.mjs
-src/studio/cache.ts
-src/studio/client.mjs
-src/studio/copy.mjs
-src/studio/desk.ts
-src/studio/lan.mjs
-src/studio/library.ts
-src/studio/main.ts
-src/studio/navigation.mjs
-src/studio/server.ts
-src/studio/touch-icon.ts
-src/studio/transport.mjs
-src/studio/ui.ts
-src/studio/viewer.mjs
-src/studio/work-peek.mjs
-templates/feishu-hub/SKILL.template.md
-tsconfig.json
-```

@@ -79,7 +79,7 @@ const clock = (s) =>
 const main = (g) => g.find((v) => v.primary) ?? g[0];
 const newest = (g) => Math.max(...g.map((v) => v.updated));
 const matches = (g, key) =>
-  key === "star" ? stars.has(g[0].title) : key === "multi" ? versions(g) > 1 : key === "pack" ? g.some((v) => v.extras.length) : true;
+  key === "star" ? stars.has(g[0].title) : key === "multi" ? versions(g) > 1 : key === "pack" ? g.some((v) => (v.hasCopy || v.extras.length)) : true;
 const description = (g) => versions(g) + " 个版本 · " + g.length + " 个文件";
 async function request(path, post = false) {
   const r = await fetch(path, post ? { method: "POST", headers: { "X-HuiArk": "studio" } } : {});
@@ -129,7 +129,7 @@ function render() {
     .filter((g) => matches(g, filter))
     .map((g) => {
       const hit = g.filter((v) => {
-        if (filter === "pack" && !v.extras.length) return false;
+        if (filter === "pack" && !(v.hasCopy || v.extras.length)) return false;
         const fields = [v.name, v.title, v.version, v.format].join(" ").toLowerCase();
         return terms.every((term) => fields.includes(term));
       });
@@ -250,8 +250,7 @@ function showExtras(v, route, sync) {
   setPreviewReady(false);
   $("#compare").replaceChildren(preview);
   const files = $("#files"), panel = $("#copyPanel");
-  const index = v.extras.findIndex((name) => name.endsWith(".md"));
-  $("#panels").hidden = index < 0;
+  $("#panels").hidden = !v.hasCopy;
   // A late response for the last selection can only update its detached element.
   const content = el("div");
   panel.replaceChildren(content);
@@ -262,8 +261,8 @@ function showExtras(v, route, sync) {
     $("#filesTab").setAttribute("aria-pressed", String(!copy));
     $("#copyTab").setAttribute("aria-pressed", String(copy));
   }
-  if (index >= 0) {
-    loadCopy(content, "/extra/" + v.id + "/" + index, v, el, icon, preview, video, platform, (name) => {
+  if (v.hasCopy) {
+    loadCopy(content, v, el, icon, preview, video, platform, (name) => {
       if (!preview.isConnected || !dialog.open) return;
       platform = name;
       sync(!panel.hidden, platform);
@@ -276,7 +275,7 @@ function showExtras(v, route, sync) {
     select(true);
   };
   const copy = route?.copy ?? (dialog.open ? !panel.hidden : ["platform", "compare"].includes(preference("viewer")));
-  select(index >= 0 && copy);
+  select(v.hasCopy && copy);
   $("#extras").replaceChildren();
   v.extras.forEach((name, i) => {
     if (name.endsWith(".md")) return;
@@ -287,7 +286,7 @@ function showExtras(v, route, sync) {
     const image = el("img");
     image.alt = "";
     image.src = link.href;
-    link.append(image, name.includes("3x4") ? "3:4 封面" : name.includes("4x3") ? "4:3 封面" : "配套封面");
+    link.append(image, name.includes("3x4") ? "3:4 封面" : name.includes("4x3") ? "4:3 封面" : name.includes("16x9") ? "16:9 封面" : "配套封面");
     $("#extras").append(link);
   });
 }

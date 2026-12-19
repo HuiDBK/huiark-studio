@@ -13,7 +13,7 @@ import {
   realpathSync,
   writeFileSync,
 } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, join, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import type { VideoStore } from "./cache.js";
 
@@ -33,6 +33,7 @@ export interface Video extends FileRef {
   primary: boolean;
   at: number;
   extras: FileRef[];
+  copy?: FileRef;
 }
 const hash = (value: string) => createHash("sha256").update(value).digest("hex").slice(0, 32);
 const stamp = (stat: NonNullable<ReturnType<typeof lstatSync>>) =>
@@ -78,7 +79,7 @@ function dirs(root: string) {
   return readdirSync(root, { withFileTypes: true });
 }
 function packages(workspace: string) {
-  const out = new Map<string, FileRef[]>();
+  const out = new Map<string, Pick<Video, "extras" | "copy">>();
   const root = join(workspace, "video-projects");
   for (const entry of dirs(root)) {
     if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
@@ -87,10 +88,27 @@ function packages(workspace: string) {
       try {
         const data = json(join(dir, "manifest.json"));
         if (typeof data?.video !== "string") continue;
-        const refs = ["cover_3x4_xhs.png", "cover_4x3_douyin.png", "distribution_pack.md"]
-          .map((name) => file(join(dir, name), name.endsWith(".md") ? 256 * 1024 : 20 * 1024 * 1024))
-          .filter((ref): ref is FileRef => !!ref);
-        if (refs.length) out.set(data.video, refs);
+        const local = join(dir, "copy.json");
+        const shared = join(root, entry.name, "copy.json");
+        const sources = data.copyJson === "../copy.json" ? [shared, local] : [local, shared];
+        const copy = file(sources[0], 256 * 1024) ?? file(sources[1], 256 * 1024);
+
+        const extras: FileRef[] = [];
+        for (const candidate of [
+          "cover_3x4_xhs.png", "cover_4x3_douyin.png", "cover_16x9.png",
+          data.xhsCover, data.douyinCover, data.xCover,
+        ]) {
+          if (typeof candidate !== "string") continue;
+          const path = resolve(dir, candidate);
+          if (!path.startsWith(dir + sep) || !/\.(?:png|jpe?g)$/i.test(path)) continue;
+          // The publishing desk flattens attachments into one directory.
+          if (extras.some(ref => basename(ref.path) === basename(path))) continue;
+          const image = file(path, 20 * 1024 * 1024);
+          if (image) extras.push(image);
+        }
+        const view = file(join(dir, "distribution_pack.md"), 256 * 1024);
+        if (view) extras.push(view);
+        if (extras.length || copy) out.set(data.video, { extras, copy });
       } catch {
         /* One unreadable historical pack must not hide other works. */
       }
@@ -140,14 +158,14 @@ export class Library {
       const title = label(fields.title, name.slice(0, -4));
       const version = label(fields.version, "原版"),
         format = label(fields.format, "原画");
-      const extras = packs.get(ref.path) ?? [];
+      const { extras = [], copy } = packs.get(ref.path) ?? {};
       if (typeof fields.project === "string" && /^[\w-]+$/.test(fields.project)) {
         const cover = file(join(this.workspace, "video-projects", fields.project, "cover.jpg"), 20 * 1024 * 1024);
-        if (cover) extras.push(cover);
+        if (cover && !extras.some(ref => basename(ref.path) === "cover.jpg")) extras.push(cover);
       }
       const at = Number.isFinite(fields.at) && fields.at >= 0 ? fields.at : 1;
-      const id = hash(JSON.stringify([name, ref.stamp, title, version, format, at, extras]));
-      next.set(id, { ...ref, id, name, title, version, format, at, primary: fields.primary === true, extras });
+      const id = hash(JSON.stringify([name, ref.stamp, title, version, format, at, extras, ...(copy ? [copy.stamp] : [])]));
+      next.set(id, { ...ref, id, name, title, version, format, at, primary: fields.primary === true, extras, copy });
     }
     const old = this.store.all("SELECT * FROM studio_videos") as {
       id: string; seconds: number | null; width: number | null; height: number | null;
@@ -186,6 +204,7 @@ export class Library {
           seconds: row?.seconds ?? null,
           width: row?.width ?? null,
           height: row?.height ?? null,
+          hasCopy: Boolean(v.copy) || v.extras.some(ref => ref.path.endsWith(".md")),
           extras: v.extras.map((e) => basename(e.path)),
         };
       });

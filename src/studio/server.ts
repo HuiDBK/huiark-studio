@@ -1,3 +1,4 @@
+import { structuredCopy, parseCopy } from "./copy.mjs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { closeSync, createReadStream, readFileSync } from "node:fs";
 import { execFile } from "node:child_process";
@@ -101,7 +102,7 @@ export async function startStudio(store: VideoStore, roots: Roots, port = studio
       await open(desk.root, false);
       return json({ ok: true });
     }
-    const match = /^\/(video|poster|info|extra|prepare|reveal)\/([a-f0-9]{32})(?:\/(\d+))?$/.exec(path);
+    const match = /^\/(video|poster|info|copy|extra|prepare|reveal)\/([a-f0-9]{32})(?:\/(\d+))?$/.exec(path);
     if (!match) return fail(404);
     const [, action, id, index] = match;
     const v = library.videos.get(id);
@@ -110,6 +111,19 @@ export async function startStudio(store: VideoStore, roots: Roots, port = studio
     if (action === "video") return stream(req, res, v);
     if (action === "poster") return send(await library.poster(v), "image/jpeg");
     if (action === "info") return json(await library.info(v));
+    if (action === "copy") {
+      if (v.copy) {
+        const source = read(v.copy).toString();
+        try {
+          const platforms = structuredCopy(JSON.parse(source));
+          if (platforms.size) return json(Array.from(platforms));
+        } catch (error) {
+          if (!(error instanceof SyntaxError)) throw error;
+        }
+      }
+      const view = v.extras.find(ref => ref.path.endsWith(".md"));
+      return json(view ? Array.from(parseCopy(read(view).toString())) : []);
+    }
     if (action === "extra") {
       const ref = v.extras[Number(index)];
       if (!ref) return fail(404);
@@ -117,7 +131,7 @@ export async function startStudio(store: VideoStore, roots: Roots, port = studio
         read(ref),
         ref.path.endsWith(".md")
           ? "text/plain; charset=utf-8"
-          : ref.path.endsWith(".png")
+          : ref.path.toLowerCase().endsWith(".png")
             ? "image/png"
             : "image/jpeg",
       );

@@ -1,3 +1,26 @@
+export function structuredCopy(data) {
+  const result = new Map();
+  const clean = value => typeof value === "string" ? value.trim() : "";
+  function set(platform, entries) {
+    const fields = entries.filter(([, text]) => text).map(([name, text]) => ({ name, text }));
+    if (fields.length) result.set(platform, fields);
+  }
+  for (const [key, platform] of [["xhs", "小红书"], ["douyin", "抖音"]]) {
+    const item = data?.[key];
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const body = clean(item.body);
+    const tags = [item.tags].flat().map(clean).filter(Boolean).join(" ");
+    const content = key === "xhs"
+      ? [["正文", body], ["话题", tags]]
+      : [["简介", [body, tags].filter(Boolean).join("\n")]];
+    set(platform, [
+      ["标题", clean(item.title)], ...content, ["首评", clean(item.comment ?? data.comment)],
+    ]);
+  }
+  set("X", [["中文", clean(data?.x_zh)], ["英文", clean(data?.x_en)]]);
+  return result;
+}
+
 // Distribution packs contain private source links and notes outside the copy blocks.
 export function parseCopy(markdown) {
   const platforms = new Map();
@@ -38,6 +61,7 @@ export function parseCopy(markdown) {
       if (line.includes("话题")) add("话题", line.slice(line.lastIndexOf("**") + 2));
       else if (/标题\s*\+\s*简介/.test(line)) label = "标题和简介";
       else if (line.includes("标题")) label = "标题";
+      else if (line.includes("首评")) label = "首评";
       else if (line.includes("正文")) label = "正文";
       else if (line.includes("简介")) label = "简介";
     }
@@ -85,16 +109,18 @@ function showFields(panel, platform, fields, el, icon) {
     panel.append(head, value);
   }
 }
-export async function loadCopy(panel, url, video, el, icon, preview, player, requested, onPlatform) {
+export async function loadCopy(panel, video, el, icon, preview, player, requested, onPlatform) {
   panel.textContent = "正在读取文案…";
   const original = el("a", "查看原文件");
-  original.href = url;
+  const index = video.extras.indexOf("distribution_pack.md");
+  if (index >= 0) original.href = "/extra/" + video.id + "/" + index;
+  else original.hidden = true;
   original.target = "_blank";
   original.rel = "noopener";
   try {
-    const response = await fetch(url);
+    const response = await fetch("/copy/" + video.id);
     if (!response.ok) throw Error();
-    const platforms = parseCopy(await response.text());
+    const platforms = new Map(await response.json());
     if (!platforms.size) {
       panel.replaceChildren(el("p", "未识别到平台文案"), original);
       return;

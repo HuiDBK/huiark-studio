@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StudioCache } from "../dist/studio/cache.js";
@@ -47,4 +47,76 @@ test("视频适配器、预览和发布台", async t => {
   })).status, 200);
   assert.equal((await library()).selected, v.id);
   assert.ok(statSync(join(workspace, "HuiArk 发布台", "00 当前发布")).isDirectory());
+});
+
+test("发布包优先使用结构化文案并限制封面目录", async t => {
+  const workspace = realpathSync(mkdtempSync(join(tmpdir(), "studio-")));
+  const roots = { workspace, cache: join(workspace, "cache") };
+  const store = new StudioCache(roots.cache);
+  const server = await startStudio(store, roots, 0, async () => {});
+  t.after(async () => {
+    await server.close();
+    store.close();
+    rmSync(workspace, { recursive: true, force: true });
+  });
+  const get = async path => {
+    const response = await fetch(server.origin + path);
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const scan = async () => (await get("/library")).videos[0];
+  const fields = async v => Object.fromEntries(await get("/copy/" + v.id));
+  mkdirSync(join(workspace, "videos"));
+  const video = join(workspace, "videos", "sample.mp4");
+  writeFileSync(video, "sample");
+  const project = join(workspace, "video-projects", "sample");
+  const pack = join(project, "dist_pack");
+  mkdirSync(join(pack, "images"), { recursive: true });
+  const manifest = join(pack, "manifest.json");
+  writeFileSync(manifest, JSON.stringify({ video }));
+  const local = join(pack, "copy.json");
+  writeFileSync(local, JSON.stringify({
+    xhs: { title: " 标题 ", body: "正文", tags: ["#A", "#B"], comment: "单独首评" },
+    douyin: { body: "简介", tags: "#C" }, comment: "通用首评",
+    x_zh: "中文", x_en: "English", notes: "ignored",
+  }));
+  const first = await scan();
+  assert.equal(first.hasCopy, true);
+  assert.deepEqual(first.extras, []);
+  const expected = {
+    小红书: [
+      { name: "标题", text: "标题" }, { name: "正文", text: "正文" },
+      { name: "话题", text: "#A #B" }, { name: "首评", text: "单独首评" },
+    ],
+    抖音: [{ name: "简介", text: "简介\n#C" }, { name: "首评", text: "通用首评" }],
+    X: [{ name: "中文", text: "中文" }, { name: "英文", text: "English" }],
+  };
+  assert.deepEqual(await fields(first), expected);
+
+  writeFileSync(join(project, "outside.jpg"), "outside");
+  symlinkSync(join(project, "outside.jpg"), join(pack, "link.jpg"));
+  writeFileSync(join(pack, "cover_16x9.png"), "wide");
+  writeFileSync(join(pack, "images", "custom.PNG"), "custom");
+  const covers = { xCover: "images/custom.PNG", xhsCover: "../outside.jpg", douyinCover: "link.jpg" };
+  writeFileSync(manifest, JSON.stringify({ video, ...covers }));
+  writeFileSync(join(pack, "distribution_pack.md"), "### 小红书\n**首评**\n```\n旧文案\n```");
+  const packed = await scan();
+  assert.deepEqual(packed.extras, ["cover_16x9.png", "custom.PNG", "distribution_pack.md"]);
+  assert.deepEqual(await fields(packed), expected);
+  const fallback = { 小红书: [{ name: "首评", text: "旧文案" }] };
+  writeFileSync(local, "{");
+  const broken = await scan();
+  assert.notEqual(broken.id, packed.id);
+  assert.deepEqual(await fields(broken), fallback);
+  writeFileSync(local, "{}");
+  assert.deepEqual(await fields(await scan()), fallback);
+  rmSync(local);
+  assert.deepEqual(await fields(await scan()), fallback);
+  writeFileSync(join(project, "copy.json"), JSON.stringify({ x_en: "shared" }));
+  const shared = { X: [{ name: "英文", text: "shared" }] };
+  assert.deepEqual(await fields(await scan()), shared);
+  writeFileSync(local, JSON.stringify({ x_en: "local" }));
+  assert.deepEqual(await fields(await scan()), { X: [{ name: "英文", text: "local" }] });
+  writeFileSync(manifest, JSON.stringify({ video, copyJson: "../copy.json" }));
+  assert.deepEqual(await fields(await scan()), shared);
 });

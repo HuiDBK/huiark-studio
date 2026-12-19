@@ -186,7 +186,7 @@ function render() {
 function quickActions(g, v, title) {
   const quick = el("div", "", "quick");
   const reveal = el("button"), star = el("button");
-  reveal.title = "在 Finder 定位 · " + title;
+  reveal.title = "定位原件 · " + title;
   reveal.setAttribute("aria-label", reveal.title);
   reveal.append(icon("folder"));
   reveal.onclick = async () => {
@@ -440,7 +440,7 @@ for (const action of ["prepare", "reveal", "desk"]) {
       if (action === "prepare") {
         selected = v.id;
         showCurrent();
-        const text = data.opened ? "已准备好，已打开 Finder。" : "已准备好，请打开工作目录中的发布台。";
+        const text = data.opened ? "已准备好，已打开发布目录。" : "已准备好，请打开工作目录中的发布台。";
         if (active === v) $("#message").textContent = text;
         else toast(text);
       }

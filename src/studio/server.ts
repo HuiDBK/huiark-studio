@@ -1,7 +1,8 @@
 import { structuredCopy, parseCopy } from "./copy.mjs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { closeSync, createReadStream, readFileSync } from "node:fs";
-import { execFile } from "node:child_process";
+import { dirname } from "node:path";
+import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { Desk } from "./desk.js";
 import { Library, checkedFD, read, type Video, type Roots } from "./library.js";
@@ -10,9 +11,30 @@ import { touchIcon } from "./touch-icon.js";
 import { page, css } from "./ui.js";
 
 export const studioPort = 43131;
-const openFinder = async (target: string, select: boolean) => {
-  if (process.platform !== "darwin") throw Error("Finder unavailable");
-  await promisify(execFile)("/usr/bin/open", select ? ["-R", target] : [target], { timeout: 5000 });
+const canOpen = ["darwin", "win32", "linux"].includes(process.platform);
+const openLocation = async (target: string, select: boolean) => {
+  const run = promisify(execFile);
+  switch (process.platform) {
+    case "darwin":
+      await run("/usr/bin/open", select ? ["-R", target] : [target], { timeout: 5000 });
+      break;
+    case "linux":
+      await run("xdg-open", [select ? dirname(target) : target], { timeout: 5000 });
+      break;
+    case "win32":
+      // Explorer can stay running after opening the window.
+      await new Promise<void>((resolve, reject) => {
+        const child = spawn("explorer.exe", [select ? "/select," + target : target], { stdio: "ignore" });
+        child.once("error", reject);
+        child.once("spawn", () => {
+          child.unref();
+          resolve();
+        });
+      });
+      break;
+    default:
+      throw Error("File manager unavailable");
+  }
 };
 
 function stream(req: IncomingMessage, res: ServerResponse, v: Video) {
@@ -46,7 +68,7 @@ function stream(req: IncomingMessage, res: ServerResponse, v: Video) {
   body.pipe(res);
 }
 
-export async function startStudio(store: VideoStore, roots: Roots, port = studioPort, open = openFinder) {
+export async function startStudio(store: VideoStore, roots: Roots, port = studioPort, open = openLocation) {
   const library = new Library(roots, store);
   const navigation = readFileSync(new URL("./navigation.mjs", import.meta.url));
   const client = readFileSync(new URL("./client.mjs", import.meta.url));
@@ -97,7 +119,7 @@ export async function startStudio(store: VideoStore, roots: Roots, port = studio
       if (path === "/viewer.mjs") return send(viewer, "text/javascript; charset=utf-8");
       if (path === "/transport.mjs") return send(transport, "text/javascript; charset=utf-8");
       if (path === "/copy.mjs") return send(copy, "text/javascript; charset=utf-8");
-      if (path === "/library") return json({ videos: library.scan(), selected: desk.selected(), finder: process.platform === "darwin" });
+      if (path === "/library") return json({ videos: library.scan(), selected: desk.selected(), finder: canOpen });
     } else if (path === "/desk") {
       await open(desk.root, false);
       return json({ ok: true });

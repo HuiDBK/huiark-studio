@@ -18,6 +18,7 @@ import { basename, dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { checkedFD, type Video } from "./library.js";
 
+const directoryLink = process.platform === "win32" ? "junction" : "dir";
 const currentName = "00 当前发布";
 const entry = (path: string) => lstatSync(path, { throwIfNoEntry: false });
 function directory(path: string) {
@@ -25,6 +26,7 @@ function directory(path: string) {
   if (!entry(path)?.isDirectory() || realpathSync(path) !== path) throw Error("目录冲突");
 }
 function safeTitle(text: string) {
+  if (process.platform === "win32") text = text.replace(/[<>"|?*]/g, "-");
   return Array.from(text.replace(/[\\/:\x00-\x1f]/g, "-"))
     .slice(0, 54)
     .join("");
@@ -92,7 +94,7 @@ export class Desk {
     this.current = join(this.root, currentName);
     this.ensure();
     const all = join(this.root, "01 全部成片");
-    if (!entry(all)) symlinkSync(join(workspace, "videos"), all);
+    if (!entry(all)) symlinkSync(join(workspace, "videos"), all, directoryLink);
     const shortcut = join(this.root, "打开创作空间.webloc");
     if (!entry(shortcut))
       writeFileSync(
@@ -113,7 +115,8 @@ export class Desk {
   }
   prepare(video: Video) {
     this.ensure();
-    if (entry(this.current) && !this.selected()) throw Error("当前发布已被占用");
+    const selected = this.selected();
+    if (entry(this.current) && !selected) throw Error("当前发布已被占用");
     const pack = join(this.packs, video.id);
     directory(pack);
     const name = safeTitle([video.title, video.version, video.format].join(" · "));
@@ -123,12 +126,26 @@ export class Desk {
       return { path: join(pack, filename), src: ref.path };
     });
     for (const { path, src } of links) prepareAsset(src, path);
+    if (process.platform === "win32" && selected === video.id) return this.current;
     const temp = join(this.root, ".next-" + randomUUID());
-    symlinkSync(pack, temp);
+    symlinkSync(pack, temp, directoryLink);
     try {
-      renameSync(temp, this.current);
+      // Windows cannot rename a junction over an existing directory entry.
+      if (process.platform === "win32" && selected) {
+        const previous = join(this.root, ".previous-" + randomUUID());
+        renameSync(this.current, previous);
+        try {
+          renameSync(temp, this.current);
+        } catch (error) {
+          renameSync(previous, this.current);
+          throw error;
+        }
+        unlinkSync(previous);
+      } else {
+        renameSync(temp, this.current);
+      }
     } catch (e) {
-      unlinkSync(temp);
+      if (entry(temp)) unlinkSync(temp);
       throw e;
     }
     return this.current;

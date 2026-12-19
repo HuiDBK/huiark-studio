@@ -21,6 +21,7 @@ test("视频适配器、预览和发布台", async t => {
   const get = (path, options) => fetch(server.origin + path, options);
   const library = async () => (await get("/library")).json();
   assert.deepEqual((await library()).videos, []);
+  assert.equal((await library()).finder, ["darwin", "win32", "linux"].includes(process.platform));
   for (const path of ["/", "/studio.css", "/client.mjs", "/viewer.mjs", "/copy.mjs",
                       "/navigation.mjs", "/work-peek.mjs", "/transport.mjs"]) {
     assert.equal((await (await get(path)).text()).length > 100, true, path);
@@ -94,10 +95,16 @@ test("发布包优先使用结构化文案并限制封面目录", async t => {
   assert.deepEqual(await fields(first), expected);
 
   writeFileSync(join(project, "outside.jpg"), "outside");
-  symlinkSync(join(project, "outside.jpg"), join(pack, "link.jpg"));
+  const windows = process.platform === "win32";
+  if (windows) {
+    const external = join(project, "covers");
+    mkdirSync(external);
+    writeFileSync(join(external, "outside.jpg"), "outside");
+    symlinkSync(external, join(pack, "external"), "junction");
+  } else symlinkSync(join(project, "outside.jpg"), join(pack, "link.jpg"));
   writeFileSync(join(pack, "cover_16x9.png"), "wide");
   writeFileSync(join(pack, "images", "custom.PNG"), "custom");
-  const covers = { xCover: "images/custom.PNG", xhsCover: "../outside.jpg", douyinCover: "link.jpg" };
+  const covers = { xCover: "images/custom.PNG", xhsCover: "../outside.jpg", douyinCover: windows ? "external/outside.jpg" : "link.jpg" };
   writeFileSync(manifest, JSON.stringify({ video, ...covers }));
   writeFileSync(join(pack, "distribution_pack.md"), "### 小红书\n**首评**\n```\n旧文案\n```");
   const packed = await scan();

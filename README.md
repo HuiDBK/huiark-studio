@@ -1,5 +1,7 @@
 # HuiArk Studio
 
+中文 | [English](README.en.md)
+
 ![HuiArk Studio 本地视频工作台](docs/images/00-studio-hero-cover.png)
 
 本地视频工作台。浏览成片、比较版本、预览封面和平台文案，一键在「HuiArk 发布台」准备文件。准备操作不会上传或发布。
@@ -39,7 +41,16 @@
 
 ## 快速启动
 
-推荐 macOS、Node.js 22.13+ 和 npm。安装带 libx264 的 FFmpeg，确保 ffmpeg 与 ffprobe 可执行。工作目录应支持符号链接。Finder 定位功能仅在 macOS 启用。
+需要 Node.js 22.13+、npm 和带 libx264 的 FFmpeg，确保 `ffmpeg` 与 `ffprobe` 可执行。工作目录需支持目录符号链接，Windows 使用目录联接（junction）。
+
+「定位原件」在运行服务的电脑上打开文件管理器。macOS 和 Windows 会选中文件，Linux 通过 `xdg-open` 打开所在目录。Windows 已完成代码适配，尚未在 Windows 真机实测，欢迎通过 Issue 反馈。
+
+默认工作目录为当前目录的 `.studio`。如需更改，先在同一终端按系统设置环境变量，示例和服务共用该目录。
+
+- macOS / Linux 用 `export STUDIO_HOME="$HOME/studio-data"`
+- Windows PowerShell 用 `$env:STUDIO_HOME="$HOME\studio-data"`
+
+然后运行以下命令。
 
 ```sh
 npm ci
@@ -54,7 +65,7 @@ npm start
 
 - 浏览器通过同源 HTTP 读取作品索引、分段视频、缩略图与附加文件。默认服务仅监听本机。局域网审片模块独立提供，启动命令不会开启它。
 - Node.js 服务扫描工作目录下的 videos，调用 FFprobe 和 FFmpeg 读取尺寸、时长和海报。SQLite 索引及缩略图放在 cache。发布台在「00 当前发布」中准备文件，保留原片。
-- 默认工作目录为当前目录的 `.studio`。可先用 `export STUDIO_HOME="$HOME/studio-data"` 指定独立目录，示例和服务共用该设置。仅放入可信素材，运行数据不应提交。
+- 工作目录仅放入可信素材，运行数据不应提交。
 - 在工作目录创建可选的 studio.json，按文件名设置元数据。相同 title 的视频归为一组，at 是取帧秒数。
 
 ```json

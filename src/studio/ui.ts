@@ -110,7 +110,7 @@ export const page = `<!doctype html>
 <a id="download" hidden download>下载原片</a>
 <button id="reveal" data-icon="folder">定位原件</button>
 <button id="prepare" data-icon="arrow">准备发布<span id="prepareVersion"></span></button></div>
-<p class="note">在 Finder 的「00 当前发布」中准备链接，不会自动上传。</p>
+<p class="note">在发布台的「00 当前发布」中准备链接，不会自动上传。</p>
 <div id="message" role="status"></div></footer>
 </aside></div></dialog>
 <div id="toast" role="status"></div>

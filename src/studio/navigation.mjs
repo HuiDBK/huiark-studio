@@ -14,11 +14,14 @@ export function studioNavigation(browser, show, hide) {
   function restore() {
     if (!groups || location.hash === currentHash) return;
     const params = new URLSearchParams(location.hash.slice(1));
-    const id = params.get("file");
-    const group = groups.find((g) => g.some((v) => v.id === id));
+    const file = params.get("file");
+    if (!file) return home();
+    const group = groups.find((g) => g.some((v) => v.key === file))
+      ?? groups.find((g) => g.some((v) => v.id === file));
     if (!group) return home();
     const platform = params.get("platform");
-    show(group, group.find((v) => v.id === id), {
+    const video = group.find((v) => v.key === file) ?? group.find((v) => v.id === file);
+    show(group, video, {
       copy: params.get("tab") === "copy" || !!platform,
       platform,
     });
@@ -32,7 +35,7 @@ export function studioNavigation(browser, show, hide) {
       currentHash = undefined;
       restore();
     },
-    begin(id, restoring) {
+    begin({ key }, restoring) {
       const token = {};
       visit = token;
       currentHash = location.hash;
@@ -41,15 +44,15 @@ export function studioNavigation(browser, show, hide) {
       return (copy, platform) => {
         // Ignore late copy responses and tab resets from a previous dialog.
         if (visit !== token || currentHash !== location.hash) return;
-        const params = new URLSearchParams({ file: id });
+        const params = new URLSearchParams({ file: key });
         if (copy) {
           params.set("tab", "copy");
           if (platform) params.set("platform", platform);
         }
         currentHash = "#" + params;
-        const state = { studioFile: id, studioFromList: fromList };
+        const state = { studioFile: key, studioFromList: fromList };
         if (push) history.pushState(state, "", currentHash);
-        else if (location.hash !== currentHash || history.state?.studioFile !== id)
+        else if (location.hash !== currentHash || history.state?.studioFile !== key)
           history.replaceState(state, "", currentHash);
         push = false;
       };

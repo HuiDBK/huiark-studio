@@ -292,7 +292,7 @@ function showExtras(v, route, sync) {
 }
 const navigation = studioNavigation(window, detail, () => dialog.close());
 function detail(g, v, route) {
-  const sync = navigation.begin(v.id, !!route);
+  const sync = navigation.begin(v, !!route);
   workPeek.close();
   versionComparison.close();
   const changed = !active || active.title !== v.title;

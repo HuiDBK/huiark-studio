@@ -1,3 +1,4 @@
+import { studioNavigation } from "../src/studio/navigation.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -110,11 +111,35 @@ test("发布包优先使用结构化文案并限制封面目录", async t => {
   const packed = await scan();
   assert.deepEqual(packed.extras, ["cover_16x9.png", "custom.PNG", "distribution_pack.md"]);
   assert.deepEqual(await fields(packed), expected);
+  // Opening a legacy link upgrades it before subsequent asset changes.
+  const location = { hash: "#" + new URLSearchParams({ file: packed.id, tab: "copy", platform: "小红书" }) };
+  const history = { replaceState(state, _, hash) { this.state = state; location.hash = hash; } };
+  let restored;
+  const navigation = studioNavigation({ location, history, addEventListener() {} }, (_, item, route) => {
+    restored = { item, ...route };
+    navigation.begin(item, true)(route.copy, route.platform);
+  }, () => assert.fail("刷新详情时不应返回首页"));
+  function refresh(item) {
+    restored = null;
+    navigation.load([[item]]);
+    assert.deepEqual(restored, { item, copy: true, platform: "小红书" });
+    assert.equal(new URLSearchParams(location.hash.slice(1)).get("file"), packed.key);
+  }
+  refresh(packed);
+  writeFileSync(join(pack, "cover_16x9.png"), "updated cover");
+  const updated = await scan();
+  assert.notEqual(updated.id, packed.id);
+  refresh(updated);
   const fallback = { 小红书: [{ name: "首评", text: "旧文案" }] };
   writeFileSync(local, "{");
   const broken = await scan();
-  assert.notEqual(broken.id, packed.id);
-  assert.deepEqual(await fields(broken), fallback);
+  assert.notEqual(broken.id, updated.id);
+  refresh(broken);
+  writeFileSync(video, "updated video");
+  const replaced = await scan();
+  assert.notEqual(replaced.id, broken.id);
+  refresh(replaced);
+  assert.deepEqual(await fields(replaced), fallback);
   writeFileSync(local, "{}");
   assert.deepEqual(await fields(await scan()), fallback);
   rmSync(local);

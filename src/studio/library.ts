@@ -194,6 +194,7 @@ export class Library {
         const row = rows.get(v.id);
         return {
           id: v.id,
+          key: hash(v.name), // Keep detail links stable across asset revisions.
           name: v.name,
           title: v.title,
           version: v.version,

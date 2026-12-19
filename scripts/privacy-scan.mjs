@@ -21,8 +21,9 @@ function report(file, line, reason) {
   console.error(file + ":" + line, reason);
   hits++;
 }
-// Only these reviewed screenshots may bypass binary content checks.
-const screenshots = new Map([
+// Only these reviewed images may bypass binary content checks.
+const reviewedImages = new Map([
+  ["docs/images/00-studio-hero-cover.png", "a432e320881e776a21c9875ab37c86ff15fc523025778702ad7096eb7cceb213"],
   ["docs/images/01-studio-desktop-library.png", "480b8c907276ff22adc49086c48bf97d1258041f965ca3e5b7d37c23ff7194cb"],
   ["docs/images/02-studio-desktop-review.png", "a9df2462ca29c4d3025f1bb7d79de04937c06992dc0295bc68ad1ac842c238f9"],
   ["docs/images/03-feishu-bitable-hub.png", "61d41e856cde1d0cf6425376b8e71be50a0e0814eda4183a011ea478895afc39"],
@@ -31,9 +32,9 @@ const screenshots = new Map([
   ["docs/images/06-studio-mobile-preview.png", "0143c0fe832353a637c9a35022c43ba92a28ab37bee3e7039bc5da4a55b65d7c"]
 ]);
 function scan(file, bytes) {
-  if (screenshots.has(file)) {
-    if (createHash("sha256").update(bytes).digest("hex") !== screenshots.get(file))
-      report(file, 0, "截图已变化，需重新审核");
+  if (reviewedImages.has(file)) {
+    if (createHash("sha256").update(bytes).digest("hex") !== reviewedImages.get(file))
+      report(file, 0, "图片已变化，需重新审核");
     return;
   }
   const body = bytes.toString("utf8");

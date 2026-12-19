@@ -1,5 +1,7 @@
 # HuiArk Studio
 
+![HuiArk Studio 本地视频工作台](docs/images/00-studio-hero-cover.png)
+
 本地视频工作台。浏览成片、比较版本、预览封面和平台文案，一键在「HuiArk 发布台」准备文件。准备操作不会上传或发布。
 
 ## 我为什么做这个工作台

@@ -1,5 +1,5 @@
 import { unzipSync } from "fflate";
-import { albumFields } from "../dist/studio/albums.mjs";
+import { albumFields, albumSaver } from "../dist/studio/albums.mjs";
 import { fieldSummary, parseCopy } from "../dist/studio/copy.mjs";
 import { canZip } from "../dist/studio/library.js";
 import { studioNavigation } from "../src/studio/navigation.mjs";
@@ -208,4 +208,62 @@ test("图文按清单排序，支持下载原图与 ZIP，过滤无效套图", a
   assert.equal(Buffer.from(zip["002.jpg"]).toString(), "second");
   writeFileSync(join(folder, "a.jpg"), "replaced");
   assert.equal((await get(base + "1")).ok, false);
+});
+
+test("保存全部按倒序分享，手势过期后复用文件，拦截重复点击", async () => {
+  const images = ["1.png", "2.png", "3.png", "4.png"];
+  const urls = [];
+  const button = { disabled: false, textContent: "保存全部", closest: () => true };
+  const status = { textContent: "" };
+  const userActivation = { isActive: false };
+  const shared = [];
+  const save = albumSaver(images, "/album/a/", button, status, {
+    userActivation,
+    canShare: ({ files }) => files.length === 4,
+    share: ({ files }) => shared.push(files),
+  }, async (url) => {
+    urls.push(url);
+    return new Response(url, { headers: { "Content-Type": "image/png" } });
+  });
+  await Promise.all([save(), save()]);
+  assert.match(status.textContent, /再点/);
+  assert.equal(shared.length, 0);
+  userActivation.isActive = true;
+  const retry = save();
+  assert.equal(shared.length, 1);
+  await retry;
+  assert.deepEqual(urls, [3, 2, 1, 0].map(i => "/album/a/" + i));
+  assert.deepEqual(shared[0].map(f => f.name), [...images].reverse());
+  assert.ok(shared[0].every(f => f instanceof File && f.type === "image/png"));
+  assert.deepEqual(await Promise.all(shared[0].map(f => f.text())), urls);
+  assert.equal(button.disabled, false);
+  assert.equal(status.textContent, "");
+});
+
+test("保存全部兼容缺失 API、拒绝文件、加载失败、取消分享及关闭弹窗", async () => {
+  let calls = 0, open = true, error = false;
+  const button = { disabled: false, textContent: "", closest: () => open };
+  const status = { textContent: "" };
+  const share = () => { calls++; throw new DOMException("cancel", "AbortError"); };
+  const request = async () => new Response("data", {
+    status: error ? 409 : 200, headers: { "Content-Type": "image/jpeg" },
+  });
+  const run = (api) => albumSaver(["1.jpg"], "/album/a/", button, status, api, request)();
+  for (const api of [{}, { share }, { canShare: () => true }, { share, canShare: () => false }]) {
+    await run(api);
+    assert.match(status.textContent, /长按/);
+  }
+  const api = { share, canShare: () => true };
+  error = true;
+  await run(api);
+  assert.match(status.textContent, /加载失败/);
+  error = false;
+  open = false;
+  await run(api);
+  assert.equal(calls, 0);
+  open = true;
+  await run(api);
+  assert.equal(calls, 1);
+  assert.equal(status.textContent, "");
+  assert.equal(button.disabled, false);
 });

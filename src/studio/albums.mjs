@@ -36,6 +36,50 @@ export function renderAlbums(items, terms, sort, works, el, icon) {
   return results.length;
 }
 
+export function albumSaver(images, base, button, status, browser = navigator, request = fetch) {
+  const fallback = "暂不支持批量保存，请长按图片或下载当前图片";
+  let files;
+  return async () => {
+    if (button.disabled) return;
+    if (typeof browser.share !== "function" || typeof browser.canShare !== "function") {
+      status.textContent = fallback;
+      return;
+    }
+    button.disabled = true;
+    status.textContent = "";
+    try {
+      if (!files) {
+        button.textContent = "准备中…";
+        files = await Promise.all([...images].reverse().map(async (name, i) => {
+          const response = await request(base + (images.length - 1 - i));
+          if (!response.ok) throw new Error("Image unavailable");
+          const blob = await response.blob();
+          if (!blob.size || !blob.type.startsWith("image/")) throw new Error("Invalid image");
+          return new File([blob], name, { type: blob.type });
+        }));
+      }
+      if (!button.closest("dialog[open]")) return;
+      if (!browser.canShare({ files })) {
+        status.textContent = fallback;
+        return;
+      }
+      // Keep prepared files so a second tap can share synchronously on Safari.
+      if (browser.userActivation?.isActive === false) {
+        status.textContent = "图片已准备好，请再点一次「保存全部」";
+        return;
+      }
+      await browser.share({ files });
+    } catch (error) {
+      if (!files) status.textContent = "图片加载失败，请重试";
+      else if (error.name === "NotAllowedError") status.textContent = "请再点一次「保存全部」，或下载当前图片";
+      else if (error.name !== "AbortError") status.textContent = "分享失败，请重试或下载当前图片";
+    } finally {
+      button.disabled = false;
+      button.textContent = "保存全部";
+    }
+  };
+}
+
 function preview(album, el, icon) {
   const dialog = document.querySelector("#albumViewer");
   const base = "/album/" + album.id + "/";
@@ -54,8 +98,12 @@ function preview(album, el, icon) {
   const stage = el("div", "", "albumStage");
   const controls = el("div"), downloads = el("div");
   controls.append(prev, count, next);
-  downloads.append(single, zip);
-  stage.append(image, controls, downloads);
+  const save = el("button", "保存全部", "albumSave");
+  const status = el("small");
+  status.setAttribute("role", "status");
+  save.onclick = albumSaver(album.images, base, save, status);
+  downloads.append(save, single, zip);
+  stage.append(image, controls, downloads, status);
   const fields = el("div");
   showFields(fields, "", albumFields(album), el, icon);
   const body = el("div", "", "albumBody");

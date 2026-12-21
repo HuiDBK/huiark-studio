@@ -153,8 +153,13 @@ nav{gap:26px;overflow-x:auto;white-space:nowrap}nav button{flex:none}
 .albumBody{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,440px);gap:24px;overflow:auto;padding:18px var(--pad);align-items:start}
 .albumStage{display:grid;justify-items:center;gap:10px}
 .albumStage img{display:block;width:min(100%,calc(75dvh - 156px));aspect-ratio:3/4;object-fit:contain;background:var(--paper);border-radius:14px;touch-action:pan-y pinch-zoom}
+.albumStage>div{flex-wrap:wrap;gap:8px 14px}
+.albumStage small:empty{display:none}
 .albumStage a{color:var(--accent);text-underline-offset:4px}
 .albumStage button:disabled{cursor:default;opacity:.4}
+.albumStage .albumSave{color:var(--accent);background:var(--card);border:1px solid currentColor;font-weight:600;min-height:44px;white-space:nowrap}
+.albumStage .albumSave:enabled:hover{background:var(--accent);color:var(--card);border-color:var(--accent)}
+.albumStage .albumSave:disabled{color:var(--muted);background:var(--menu);border-color:var(--line);opacity:1;cursor:wait}
 @media(max-width:800px){.albumBody{grid-template-columns:minmax(0,1fr);gap:8px}.albumStage img{width:min(100%,420px)}}
 nav button{padding:7px 0;gap:7px;font-weight:520;color:var(--muted);position:relative;border-radius:0}
 nav button:hover,nav [aria-current=true]{color:var(--ink);background:transparent}

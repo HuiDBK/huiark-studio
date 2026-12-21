@@ -1,3 +1,7 @@
+import { unzipSync } from "fflate";
+import { albumFields } from "../dist/studio/albums.mjs";
+import { fieldSummary, parseCopy } from "../dist/studio/copy.mjs";
+import { canZip } from "../dist/studio/library.js";
 import { studioNavigation } from "../src/studio/navigation.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -80,6 +84,7 @@ test("发布包优先使用结构化文案并限制封面目录", async t => {
   writeFileSync(local, JSON.stringify({
     xhs: { title: " 标题 ", body: "正文", tags: ["#A", "#B"], comment: "单独首评" },
     douyin: { body: "简介", tags: "#C" }, comment: "通用首评",
+    youtube: { title: "Demo", description: "Preview", tags: ["#demo", "#shorts"] },
     x_zh: "中文", x_en: "English", notes: "ignored",
   }));
   const first = await scan();
@@ -91,6 +96,10 @@ test("发布包优先使用结构化文案并限制封面目录", async t => {
       { name: "话题", text: "#A #B" }, { name: "首评", text: "单独首评" },
     ],
     抖音: [{ name: "简介", text: "简介\n#C" }, { name: "首评", text: "通用首评" }],
+    YouTube: [
+      { name: "标题", text: "Demo" }, { name: "简介", text: "Preview\n\n#demo #shorts" },
+      { name: "置顶首评", text: "通用首评" },
+    ],
     X: [{ name: "中文", text: "中文" }, { name: "英文", text: "English" }],
   };
   assert.deepEqual(await fields(first), expected);
@@ -151,4 +160,52 @@ test("发布包优先使用结构化文案并限制封面目录", async t => {
   assert.deepEqual(await fields(await scan()), { X: [{ name: "英文", text: "local" }] });
   writeFileSync(manifest, JSON.stringify({ video, copyJson: "../copy.json" }));
   assert.deepEqual(await fields(await scan()), shared);
+});
+
+test("YouTube Markdown 与标题长度提示", () => {
+  const copy = parseCopy(["### YouTube / Shorts", "**首评**", "```", "Hello", "```"].join("\n"));
+  assert.deepEqual(copy.get("YouTube"), [{ name: "置顶首评", text: "Hello" }]);
+  assert.equal(fieldSummary("YouTube", "标题", "A".repeat(100)).warning, "");
+  assert.equal(fieldSummary("YouTube", "标题", "A".repeat(101)).warning, "超 1 字");
+});
+
+test("图文按清单排序，支持下载原图与 ZIP，过滤无效套图", async t => {
+  const workspace = mkdtempSync(join(tmpdir(), "studio-"));
+  const roots = { workspace, cache: join(workspace, "cache") };
+  const store = new StudioCache(roots.cache);
+  let server;
+  t.after(async () => {
+    await server?.close();
+    store.close();
+    rmSync(workspace, { recursive: true, force: true });
+  });
+  server = await startStudio(store, roots, 0, async () => {});
+  const get = path => fetch(server.origin + path);
+  const folder = join(workspace, "assets", "tietu", "demo");
+  mkdirSync(folder, { recursive: true });
+  const save = images => writeFileSync(join(folder, "copy.json"), JSON.stringify({
+    title: "Gallery", tags: "#demo", body: "Sample", images,
+  }));
+  const albums = async () => (await (await get("/library")).json()).albums;
+  writeFileSync(join(folder, "b.png"), "first");
+  writeFileSync(join(folder, "a.jpg"), "second");
+  writeFileSync(join(folder, "..", "outside.jpg"), "outside");
+  for (const images of [["../outside.jpg"], ["b.png", "b.png"], ["a.jpg", "missing.png"]]) {
+    save(images);
+    assert.deepEqual(await albums(), []);
+  }
+  save(["b.png", "a.jpg"]);
+  const [album] = await albums();
+  assert.equal(albumFields(album).at(-1).text, "Sample\n\n#demo");
+  assert.equal(album.canZip, true);
+  assert.equal(canZip([{ bytes: 60 * 1024 * 1024 + 1 }]), false);
+  assert.equal((await get("/albums.mjs")).status, 200);
+  const base = "/album/" + album.id + "/";
+  assert.equal(await (await get(base + "0")).text(), "first");
+  assert.equal((await get(base + "2")).status, 404);
+  const zip = unzipSync(new Uint8Array(await (await get(base + "zip")).arrayBuffer()));
+  assert.deepEqual(Object.keys(zip), ["001.png", "002.jpg"]);
+  assert.equal(Buffer.from(zip["002.jpg"]).toString(), "second");
+  writeFileSync(join(folder, "a.jpg"), "replaced");
+  assert.equal((await get(base + "1")).ok, false);
 });

@@ -74,6 +74,20 @@ npm start
 }
 ```
 
+### YouTube / Shorts 与贴图
+
+在工作目录的 `video-projects/demo/dist/` 中，用 `manifest.json` 的 `video` 字段指向成片的绝对路径。在同目录的 `copy.json` 里加入以下内容。刷新后打开成片，选择「发布文案」里的 YouTube，可复制标题、简介和置顶首评。「平台对照」会根据横竖屏模拟 Shorts 界面，方便检查字幕遮挡。
+
+```json
+{"youtube":{"title":"海边散步","description":"傍晚的海风","tags":["#散步"],"comment":"你喜欢哪一段？"}}
+```
+
+图文单独放在工作目录的 `assets/tietu/demo/`。将下列 `copy.json` 和对应图片放在一起，刷新后进入「贴图 / 图文」。图片按清单顺序排列，可用方向键或滑动翻页，复制正文和标签，下载单张原图或整套 ZIP。每张 PNG 或 JPEG 最多 20 MiB，整套原图合计超过 60 MiB 时仅提供单张下载。
+
+```json
+{"title":"海边散步","body":"从沙滩到灯塔","tags":"#散步 #海边","images":["beach.jpg","light.png"]}
+```
+
 ## 可选接入飞书 · Agent-Native 三句话协作法
 
 1. 免费创建飞书团队，在团队里建一个自建应用，按需开启机器人或智能体能力。

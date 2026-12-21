@@ -26,7 +26,8 @@ export const page = `<!doctype html>
 <main>
 <div class="bar">
 <nav aria-label="浏览作品">
-<button data-filter="all">全部作品</button>
+<button data-filter="all">全部视频</button>
+<button data-filter="albums">贴图 / 图文</button>
 <button data-filter="multi">多版本</button>
 <button data-filter="pack">配套素材</button>
 <button data-filter="star" data-icon="star">收藏</button>
@@ -113,6 +114,7 @@ export const page = `<!doctype html>
 <p class="note">在发布台的「00 当前发布」中准备链接，不会自动上传。</p>
 <div id="message" role="status"></div></footer>
 </aside></div></dialog>
+<dialog id="albumViewer" aria-label="贴图 / 图文"></dialog>
 <div id="toast" role="status"></div>
 </body></html>`;
 
@@ -142,7 +144,18 @@ kbd{padding:0 6px;font:13px/19px monospace;background:var(--card);border-radius:
 #current strong{font-size:13px;font-weight:550;max-width:175px}
 main{padding:0 var(--pad) 50px;max-width:2000px;margin:auto}
 .bar{justify-content:space-between;margin:9px 0 11px;flex-wrap:wrap}
-nav{gap:26px}
+nav{gap:26px;overflow-x:auto;white-space:nowrap}nav button{flex:none}
+#works:not(.rows) .album .thumb{aspect-ratio:3/4}
+.album .thumb img{object-fit:contain}
+.album .desc small{color:var(--muted)}
+.albumBar,.albumStage>div{display:flex;align-items:center;justify-content:center;gap:18px}
+.albumBar{justify-content:space-between;padding:6px var(--pad);border-bottom:1px solid var(--line)}
+.albumBody{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,440px);gap:24px;overflow:auto;padding:18px var(--pad);align-items:start}
+.albumStage{display:grid;justify-items:center;gap:10px}
+.albumStage img{display:block;width:min(100%,calc(75dvh - 156px));aspect-ratio:3/4;object-fit:contain;background:var(--paper);border-radius:14px;touch-action:pan-y pinch-zoom}
+.albumStage a{color:var(--accent);text-underline-offset:4px}
+.albumStage button:disabled{cursor:default;opacity:.4}
+@media(max-width:800px){.albumBody{grid-template-columns:minmax(0,1fr);gap:8px}.albumStage img{width:min(100%,420px)}}
 nav button{padding:7px 0;gap:7px;font-weight:520;color:var(--muted);position:relative;border-radius:0}
 nav button:hover,nav [aria-current=true]{color:var(--ink);background:transparent}
 nav [aria-current=true]{font-weight:650}
@@ -271,8 +284,8 @@ footer{position:sticky;bottom:0;padding:14px 0 18px;background:var(--card);borde
 .side:has(#copyPanel:not([hidden])) footer{position:static}
 .side:has(#copyPanel:not([hidden])) .note{display:none}
 #copyPanel .platforms{position:sticky;top:0;z-index:1;box-shadow:0 -10px var(--card)}
-.platforms{background:var(--menu);border-radius:10px;padding:4px;gap:3px}
-.platforms button{flex:1;justify-content:center;font-size:14px;padding:6px;color:var(--muted);border-radius:7px}
+.platforms{background:var(--menu);border-radius:10px;padding:4px;gap:3px;overflow-x:auto;scrollbar-width:thin}
+.platforms button{flex:1 0 auto;white-space:nowrap;justify-content:center;font-size:14px;padding:6px;color:var(--muted);border-radius:7px}
 .platforms [aria-pressed=true]{box-shadow:0 1px 4px #0001;color:var(--ink);background:var(--card);font-weight:600}
 .fieldHead{justify-content:space-between;margin:14px 0 6px;font-size:13px;color:var(--muted)}
 .fieldHead>span{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
@@ -297,7 +310,7 @@ dialog[data-layout=compare] .deviceViewport{align-items:start;grid-template-rows
 #compare{height:calc(var(--frame-h) + var(--tools-h));width:min(100%,max(154px,calc(var(--frame-h) * var(--phone-ratio))));min-width:0}
 .preview{height:100%;display:grid;grid-template-rows:var(--head-h) minmax(0,1fr);grid-template-columns:minmax(0,1fr);row-gap:var(--head-gap);justify-items:center;color:var(--dock-ink)}
 .deviceViewport{display:grid;place-items:center;width:100%;min-height:0;container-type:size}
-.deviceViewport .device{width:min(100cqw,calc(100cqh * 9 / 18.5));min-height:0;min-width:0}
+.deviceViewport .device{width:min(100cqw,calc(100cqh * var(--phone-ratio)));min-height:0;min-width:0}
 .previewHead strong{font-size:13px;font-weight:600}
 .tweetPost,.feedCard{color:var(--ink)}
 .coverPost{display:flex;flex-direction:column;align-items:center;gap:12px}
@@ -323,6 +336,22 @@ dialog[data-layout=compare] .deviceViewport{align-items:start;grid-template-rows
 .short .feedBottom{justify-content:center;white-space:nowrap;font-size:3.5cqw}
 .short .social{right:4cqw;bottom:26cqw;flex-direction:column;gap:8cqw}
 .short .social svg{width:9cqw;height:9cqw;fill:white}
+/* Keep the Shorts controls over the source so covered subtitles are visible during review. */
+.mediaViewport:has(.youtube){--phone-ratio:calc(9 / 16)}
+.youtube{aspect-ratio:9/16;border:0;border-radius:4cqw}
+.youtube .feedHead{justify-content:flex-start;gap:3cqw;font-size:5cqw}
+.youtube .feedHead svg:last-child{margin-left:auto}
+.youtube .social{right:4cqw;bottom:23cqw;flex-direction:column;gap:8cqw}
+.youtube .social svg{width:8cqw;height:8cqw;fill:white}
+.youtube .subscribe{background:white;color:#111;border-radius:6cqw;padding:1cqw 3cqw;font-size:3.6cqw;text-shadow:none}
+.youtube .overlay{padding-right:19cqw;padding-top:4cqw;border-top:1px dashed #ffffff80;background:linear-gradient(#0003,#000c)}
+.youtube .intro{display:none}
+.youtube .feedBottom strong{border-bottom:2px solid #ff3048}
+[data-wide] .youtube .mirror{height:auto;aspect-ratio:var(--ratio);top:17cqw}
+[data-wide] .youtube .overlay{inset:calc(17cqw + 100cqw / var(--ratio)) 0 15cqw;display:flex;flex-direction:column;padding:4cqw;border:0;overflow:hidden}
+[data-wide] .youtube .overlay strong{order:-1;font-size:5cqw}
+[data-wide] .youtube .intro{display:-webkit-box;margin-top:3cqw;color:#ccc;-webkit-line-clamp:4}
+[data-wide] .youtube :is(.social,.feedHead strong){display:none}
 .note .social{right:5cqw;gap:6cqw}
 .byline{font-weight:600;font-size:4.6cqw;gap:2cqw}
 .byline img{width:8cqw;height:8cqw;padding:1cqw;background:white;border-radius:50%}

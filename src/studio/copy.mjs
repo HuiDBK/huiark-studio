@@ -5,16 +5,17 @@ export function structuredCopy(data) {
     const fields = entries.filter(([, text]) => text).map(([name, text]) => ({ name, text }));
     if (fields.length) result.set(platform, fields);
   }
-  for (const [key, platform] of [["xhs", "小红书"], ["douyin", "抖音"]]) {
+  for (const [key, platform] of [["xhs", "小红书"], ["douyin", "抖音"], ["youtube", "YouTube"]]) {
     const item = data?.[key];
     if (!item || typeof item !== "object" || Array.isArray(item)) continue;
-    const body = clean(item.body);
+    const youtube = key === "youtube";
+    const body = clean(item.body ?? (youtube ? item.description : ""));
     const tags = [item.tags].flat().map(clean).filter(Boolean).join(" ");
     const content = key === "xhs"
       ? [["正文", body], ["话题", tags]]
-      : [["简介", [body, tags].filter(Boolean).join("\n")]];
+      : [["简介", [body, tags].filter(Boolean).join(youtube ? "\n\n" : "\n")]];
     set(platform, [
-      ["标题", clean(item.title)], ...content, ["首评", clean(item.comment ?? data.comment)],
+      ["标题", clean(item.title)], ...content, [youtube ? "置顶首评" : "首评", clean(item.comment ?? data.comment)],
     ]);
   }
   set("X", [["中文", clean(data?.x_zh)], ["英文", clean(data?.x_en)]]);
@@ -53,6 +54,7 @@ export function parseCopy(markdown) {
       if (!/^###\s/.test(line)) continue;
       if (line.includes("小红书")) platform = "小红书";
       else if (line.includes("抖音")) platform = "抖音";
+      else if (/\bYouTube\b/i.test(line)) platform = "YouTube";
       else if (/\b(?:X|Twitter)\b/i.test(line)) {
         platform = "X";
         label = line.includes("英文") ? "英文" : line.includes("中文") ? "中文" : "正文";
@@ -61,7 +63,7 @@ export function parseCopy(markdown) {
       if (line.includes("话题")) add("话题", line.slice(line.lastIndexOf("**") + 2));
       else if (/标题\s*\+\s*简介/.test(line)) label = "标题和简介";
       else if (line.includes("标题")) label = "标题";
-      else if (line.includes("首评")) label = "首评";
+      else if (line.includes("首评")) label = platform === "YouTube" ? "置顶首评" : "首评";
       else if (line.includes("正文")) label = "正文";
       else if (line.includes("简介")) label = "简介";
     }
@@ -70,7 +72,7 @@ export function parseCopy(markdown) {
 }
 
 let preferredPlatform;
-const titleLimits = new Map([["抖音", 30], ["小红书", 20]]);
+const titleLimits = new Map([["抖音", 30], ["小红书", 20], ["YouTube", 100]]);
 export function fieldSummary(platform, name, text) {
   const count = Array.from(text).length;
   const limit = name === "标题" ? titleLimits.get(platform) : undefined;
@@ -80,11 +82,12 @@ export function fieldSummary(platform, name, text) {
   };
 }
 
-function showFields(panel, platform, fields, el, icon) {
+export function showFields(panel, platform, fields, el, icon) {
   panel.replaceChildren();
-  for (const { name, text } of fields) {
+  for (const { name, text, combined } of fields) {
     const head = el("div", "", "fieldHead");
     const value = el("div", text, "copyText");
+    value.hidden = !!combined;
     const { label, warning } = fieldSummary(platform, name, text);
     const summary = el("span", label);
     if (warning) summary.append(el("strong", warning, "copyWarning"));
@@ -99,6 +102,7 @@ function showFields(panel, platform, fields, el, icon) {
         status.textContent = "已复制";
       } catch {
         if (!value.isConnected) return;
+        value.hidden = false;
         window.getSelection()?.selectAllChildren(value);
         status.textContent = "手动复制";
       }
@@ -182,14 +186,16 @@ export function mirrorFrame(player) {
 function showPreview(preview, name, fields, video, el, icon, player) {
   const text = (label) => fields.find((f) => f.name === label)?.text ?? "";
   const x = name === "X", red = name === "小红书";
-  const modes = x ? fields.map((field) => field.name) : ["视频", "封面"];
+  const youtube = name === "YouTube";
+  const modes = youtube ? [] : x ? fields.map((field) => field.name) : ["视频", "封面"];
   const tabs = el("div", "", "modes");
   const frame = el("div", "", "device");
   const top = el("div", "", "previewHead");
   const jump = el("button", "查看文案", "jump");
   const viewport = el("div", "", "deviceViewport");
   viewport.append(frame);
-  top.append(el("strong", name), tabs);
+  top.append(el("strong", youtube ? "YouTube / Shorts" : name));
+  if (modes.length) top.append(tabs);
   preview.replaceChildren(top, viewport, jump);
   const byline = el("div", "", "byline");
   const mark = el("img");
@@ -213,6 +219,18 @@ function showPreview(preview, name, fields, video, el, icon, player) {
     if (x) {
       frame.className = "device tweetPost";
       frame.append(byline, el("div", fields[i].text, "postText"), playing);
+    } else if (youtube) {
+      frame.className = "device clipPost youtube";
+      const header = el("div", "", "feedHead");
+      header.append(icon("arrow"), el("strong", "Shorts"), icon("search"));
+      const actions = el("div", "", "social");
+      for (const key of ["like", "dislike", "chat", "share"]) actions.append(icon(key));
+      byline.append(el("span", "订阅", "subscribe"));
+      const overlay = el("div", "", "overlay");
+      overlay.append(byline, title, el("div", text("简介"), "intro"));
+      const bottom = el("div", "", "feedBottom");
+      bottom.append("首页", el("strong", "Shorts"), "⊕", "订阅", "我的");
+      frame.append(playing, header, actions, overlay, bottom);
     } else if (i === 1) {
       const index = video.extras.findIndex((file) => file.includes(red ? "3x4" : "4x3"));
       const cover = el("img");

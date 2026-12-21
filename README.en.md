@@ -72,6 +72,20 @@ Open http://127.0.0.1:43131/ to watch the two-second sample. Press Ctrl+C to sto
 }
 ```
 
+### YouTube / Shorts and image posts
+
+Under the workspace, set `video` in `video-projects/demo/dist/manifest.json` to the absolute path of your video. Add this entry to `copy.json` alongside the manifest. Refresh Studio and select YouTube in the publishing copy panel to copy the title, description and pinned comment. Compare the original with a simulated Shorts layout to check subtitle placement in portrait or landscape.
+
+```json
+{"youtube":{"title":"Coastal walk","description":"Evening breeze","tags":["#walk"],"comment":"Which view did you like?"}}
+```
+
+For an image post, place this `copy.json` and the listed PNG or JPEG files in `assets/tietu/demo/` under the workspace. Refresh and open “贴图 / 图文”. Swipe or use arrow keys to browse in list order, copy text and tags, and download originals individually or as a ZIP. Each image can be up to 20 MiB. Sets over 60 MiB support individual downloads only.
+
+```json
+{"title":"Coastal walk","body":"From the beach to the lighthouse","tags":"#walk #coast","images":["beach.jpg","light.png"]}
+```
+
 ## Optional Feishu integration · Agent-Native collaboration in three steps
 
 1. Create a free Feishu team and an internal app for that team. Enable bot or agent capabilities as needed.

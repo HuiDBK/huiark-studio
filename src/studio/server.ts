@@ -1,11 +1,12 @@
 import { structuredCopy, parseCopy } from "./copy.mjs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { closeSync, createReadStream, readFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { zipSync } from "fflate";
+import { dirname, extname } from "node:path";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { Desk } from "./desk.js";
-import { Library, checkedFD, read, type Video, type Roots } from "./library.js";
+import { Library, canZip, checkedFD, read, type Video, type Roots } from "./library.js";
 import type { VideoStore } from "./cache.js";
 import { touchIcon } from "./touch-icon.js";
 import { page, css } from "./ui.js";
@@ -71,6 +72,7 @@ function stream(req: IncomingMessage, res: ServerResponse, v: Video) {
 export async function startStudio(store: VideoStore, roots: Roots, port = studioPort, open = openLocation) {
   const library = new Library(roots, store);
   const navigation = readFileSync(new URL("./navigation.mjs", import.meta.url));
+  const albums = readFileSync(new URL("./albums.mjs", import.meta.url));
   const client = readFileSync(new URL("./client.mjs", import.meta.url));
   const workPeek = readFileSync(new URL("./work-peek.mjs", import.meta.url));
   const viewer = readFileSync(new URL("./viewer.mjs", import.meta.url));
@@ -119,7 +121,25 @@ export async function startStudio(store: VideoStore, roots: Roots, port = studio
       if (path === "/viewer.mjs") return send(viewer, "text/javascript; charset=utf-8");
       if (path === "/transport.mjs") return send(transport, "text/javascript; charset=utf-8");
       if (path === "/copy.mjs") return send(copy, "text/javascript; charset=utf-8");
-      if (path === "/library") return json({ videos: library.scan(), selected: desk.selected(), finder: canOpen });
+      if (path === "/albums.mjs") return send(albums, "text/javascript; charset=utf-8");
+      const image = /^\/album\/([a-f0-9]{32})\/(\d+|zip)$/.exec(path);
+      if (image) {
+        const refs = library.sets.get(image[1]);
+        if (!refs) return fail(404);
+        if (image[2] === "zip") {
+          if (!canZip(refs)) return fail(413);
+          res.setHeader("Content-Disposition", 'attachment; filename="tietu.zip"');
+          const files = refs.map((ref, index) => [
+            String(index + 1).padStart(3, "0") + extname(ref.path), read(ref),
+          ]);
+          const zip = zipSync(Object.fromEntries(files), { level: 0 });
+          return send(Buffer.from(zip.buffer, zip.byteOffset, zip.length), "application/zip");
+        }
+        const ref = refs[Number(image[2])];
+        if (!ref) return fail(404);
+        return send(read(ref), /\.png$/i.test(ref.path) ? "image/png" : "image/jpeg");
+      }
+      if (path === "/library") return json({ videos: library.scan(), albums: library.scanAlbums(), selected: desk.selected(), finder: canOpen });
     } else if (path === "/desk") {
       await open(desk.root, false);
       return json({ ok: true });

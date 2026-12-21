@@ -75,7 +75,7 @@ function json(path: string) {
   if (ref) return JSON.parse(read(ref).toString());
 }
 function dirs(root: string) {
-  if (!existsSync(root) || realpathSync(root) !== root) return [];
+  if (!existsSync(root) || !lstatSync(root).isDirectory() || realpathSync(root) !== root) return [];
   return readdirSync(root, { withFileTypes: true });
 }
 function packages(workspace: string) {
@@ -126,7 +126,45 @@ function binary(command: string) {
   );
 }
 
+export const canZip = (refs: FileRef[]) => refs.length < 65535 && refs.reduce((n, ref) => n + ref.bytes, 0) <= 60 * 1024 * 1024;
+
+function albums(workspace: string) {
+  const root = join(workspace, "assets", "tietu");
+  const sets = new Map<string, FileRef[]>();
+  const items = [];
+  for (const dir of dirs(root)) {
+    if (!dir.isDirectory() || dir.name.startsWith(".")) continue;
+    try {
+      const folder = join(root, dir.name);
+      const { title, body, tags, series, images } = json(join(folder, "copy.json")) ?? {};
+      if (![title, body, tags].every((s) => typeof s === "string" && s.trim())) continue;
+      if (!Array.isArray(images) || !images.length || new Set(images).size !== images.length) continue;
+      const refs: FileRef[] = [];
+      for (const name of images) {
+        if (typeof name !== "string" || name.startsWith(".") || /[\\:]/.test(name) || basename(name) !== name || !/\.(png|jpe?g)$/i.test(name)) break;
+        const ref = file(join(folder, name), 20 * 1024 * 1024);
+        if (!ref) break;
+        refs.push(ref);
+      }
+      if (refs.length !== images.length) continue;
+      const id = hash(JSON.stringify(refs));
+      sets.set(id, refs);
+      items.push({ id, canZip: canZip(refs), title, body, tags, series: label(series, dir.name), images,
+        updated: refs.reduce((time, ref) => Math.max(time, ref.updated), 0) });
+    } catch {
+      // Ignore incomplete or malformed sets without affecting video discovery.
+    }
+  }
+  return { sets, items };
+}
+
 export class Library {
+  sets = new Map<string, FileRef[]>();
+  scanAlbums() {
+    const { sets, items } = albums(this.workspace);
+    this.sets = sets;
+    return items;
+  }
   videos = new Map<string, Video>();
   readonly workspace: string;
   private cache: string;

@@ -1,3 +1,4 @@
+import { renderAlbums } from "./albums.mjs";
 import { studioNavigation } from "./navigation.mjs";
 import { setupViewer, setupVersionComparison } from "./viewer.mjs";
 import { setupWorkPeek } from "./work-peek.mjs";
@@ -5,6 +6,8 @@ import { loadCopy, mirrorFrame } from "./copy.mjs";
 const $ = (selector) => document.querySelector(selector);
 $("#original").hidden = $("#download").hidden = false;
 const icons = {
+  like: "M3 10h4v11H3z M7 10l5-8q4 0 2 7h6q2 0 1 4l-2 8H7",
+  dislike: "M21 14h-4V3h4z M17 14l-5 8q-4 0-2-7H4q-2 0-1-4l2-8h12",
   heart: "M12 21 3 12C-3 4 8 0 12 7C16 0 27 4 21 12Z",
   chat: "M20 16a10 9 0 1 0-4 4l6 1Z M8 11h.2M12 11h.2M16 11h.2",
   share: "M3 20Q3 9 14 8V3L22 11 14 18V13Q7 13 3 20Z",
@@ -64,6 +67,7 @@ function preference(key, value) {
   }
 }
 let groups = [],
+  albums = [],
   visible = [],
   filter = "all",
   active,
@@ -124,7 +128,16 @@ function render() {
   $("kbd").textContent = query ? "↵" : "/";
   const terms = query.split(/\s+/);
   for (const btn of filters)
-    btn.querySelector("small").textContent = groups.filter((g) => matches(g, btn.dataset.filter)).length;
+    btn.querySelector("small").textContent =
+      btn.dataset.filter === "albums" ? albums.length : groups.filter((g) => matches(g, btn.dataset.filter)).length;
+  if (filter === "albums") {
+    visible = [];
+    const count = renderAlbums(albums, terms, $("#sort").value, works, el, icon);
+    $("#counts").textContent = count + " 套图文";
+    $("#empty p").textContent = "没有找到匹配的图文";
+    $("#empty").hidden = count !== 0;
+    return;
+  }
   const sorted = groups
     .filter((g) => matches(g, filter))
     .map((g) => {
@@ -210,6 +223,7 @@ function quickActions(g, v, title) {
   return quick;
 }
 function fitVideo(width, height) {
+  dialog.toggleAttribute("data-wide", height > 0 && width > height);
   if (width && height) dialog.style.setProperty("--ratio", String(width / height));
 }
 video.onloadedmetadata = () => fitVideo(video.videoWidth, video.videoHeight);
@@ -474,6 +488,7 @@ async function refresh() {
       if (!map.has(v.title)) map.set(v.title, []);
       map.get(v.title).push(v);
     }
+    albums = data.albums ?? [];
     groups = [...map.values()];
     selected = data.selected;
     showCurrent();
@@ -518,6 +533,7 @@ for (const id of modes) {
   };
 }
 document.onkeydown = (e) => {
+  if ($("#albumViewer").open) return;
   if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
   if (dialog.open) {
     const nativeControl = e.target.closest?.("button,input,select,summary,a,textarea,[contenteditable],video[controls]");
@@ -535,9 +551,10 @@ document.onkeydown = (e) => {
   } else if (e.key === "/" && e.target !== search) {
     e.preventDefault();
     search.select();
-  } else if (e.key === "Enter" && e.target === search && visible.length && !works.inert) {
+  } else if (e.key === "Enter" && e.target === search && !works.inert) {
     e.preventDefault();
-    detail(visible[0].g, main(visible[0].hit));
+    if (filter === "albums") works.querySelector(".work")?.click();
+    else if (visible.length) detail(visible[0].g, main(visible[0].hit));
   }
 };
 refresh();

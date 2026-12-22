@@ -128,6 +128,12 @@ function binary(command: string) {
 
 export const canZip = (refs: FileRef[]) => refs.length < 65535 && refs.reduce((n, ref) => n + ref.bytes, 0) <= 60 * 1024 * 1024;
 
+const platformLabels = new Map([["wechat", "微信贴图"], ["xhs", "小红书"], ["douyin", "抖音"], ["x", "X"]]);
+const copyText = (value: unknown, fallback: string) =>
+  typeof value === "string" && value.trim() ? value : fallback;
+
+export const albumPackId = (key: string) => hash("album:" + key);
+
 function albums(workspace: string) {
   const root = join(workspace, "assets", "tietu");
   const sets = new Map<string, FileRef[]>();
@@ -136,7 +142,7 @@ function albums(workspace: string) {
     if (!dir.isDirectory() || dir.name.startsWith(".")) continue;
     try {
       const folder = join(root, dir.name);
-      const { title, body, tags, series, images } = json(join(folder, "copy.json")) ?? {};
+      const { title, body, tags, series, images, platforms } = json(join(folder, "copy.json")) ?? {};
       if (![title, body, tags].every((s) => typeof s === "string" && s.trim())) continue;
       if (!Array.isArray(images) || !images.length || new Set(images).size !== images.length) continue;
       const refs: FileRef[] = [];
@@ -147,9 +153,28 @@ function albums(workspace: string) {
         refs.push(ref);
       }
       if (refs.length !== images.length) continue;
-      const id = hash(JSON.stringify(refs));
+      const byName = new Map<string, FileRef>(images.map((name, i) => [name, refs[i]]));
+      const views = [];
+      for (const [key, value] of Object.entries(platforms ?? {})) {
+        if (!/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(key) || !value || typeof value !== "object" || Array.isArray(value)) continue;
+        const entry = value as Record<string, unknown>;
+        const names = entry.images === undefined ? images : entry.images;
+        if (!Array.isArray(names) || !names.length || new Set(names).size !== names.length ||
+            !names.every(name => byName.has(name))) continue;
+        const selected = names.map(name => byName.get(name)!);
+        views.push({
+          key, label: label(entry.label, platformLabels.get(key) ?? key),
+          title: key === "x" && entry.title === "" ? "" : copyText(entry.title, title),
+          body: copyText(entry.body, body), tags: copyText(entry.tags, tags),
+          images: names, canZip: canZip(selected),
+        });
+      }
+      // Invalidate old download links if a platform changes its selection.
+      const id = hash(JSON.stringify(views.length ? [refs, views.map(v => [v.key, v.images])] : refs));
+      for (const view of views) sets.set(id + ":" + view.key, view.images.map(name => byName.get(name)!));
       sets.set(id, refs);
-      items.push({ id, canZip: canZip(refs), title, body, tags, series: label(series, dir.name), images,
+      const platformsWithIds = views.map(view => ({ ...view, packId: albumPackId(id + ":" + view.key) }));
+      items.push({ id, packId: albumPackId(id), ...(views.length ? { platforms: platformsWithIds } : {}), canZip: canZip(refs), title, body, tags, series: label(series, dir.name), images,
         updated: refs.reduce((time, ref) => Math.max(time, ref.updated), 0) });
     } catch {
       // Ignore incomplete or malformed sets without affecting video discovery.

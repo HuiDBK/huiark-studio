@@ -6,7 +6,7 @@ import { dirname, extname } from "node:path";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { Desk } from "./desk.js";
-import { Library, canZip, checkedFD, read, type Video, type Roots } from "./library.js";
+import { Library, albumPackId, canZip, checkedFD, read, type Video, type Roots } from "./library.js";
 import type { VideoStore } from "./cache.js";
 import { touchIcon } from "./touch-icon.js";
 import { page, css } from "./ui.js";
@@ -122,27 +122,41 @@ export async function startStudio(store: VideoStore, roots: Roots, port = studio
       if (path === "/transport.mjs") return send(transport, "text/javascript; charset=utf-8");
       if (path === "/copy.mjs") return send(copy, "text/javascript; charset=utf-8");
       if (path === "/albums.mjs") return send(albums, "text/javascript; charset=utf-8");
-      const image = /^\/album\/([a-f0-9]{32})\/(\d+|zip)$/.exec(path);
-      if (image) {
-        const refs = library.sets.get(image[1]);
-        if (!refs) return fail(404);
-        if (image[2] === "zip") {
-          if (!canZip(refs)) return fail(413);
-          res.setHeader("Content-Disposition", 'attachment; filename="tietu.zip"');
-          const files = refs.map((ref, index) => [
-            String(index + 1).padStart(3, "0") + extname(ref.path), read(ref),
-          ]);
-          const zip = zipSync(Object.fromEntries(files), { level: 0 });
-          return send(Buffer.from(zip.buffer, zip.byteOffset, zip.length), "application/zip");
-        }
-        const ref = refs[Number(image[2])];
-        if (!ref) return fail(404);
-        return send(read(ref), /\.png$/i.test(ref.path) ? "image/png" : "image/jpeg");
-      }
       if (path === "/library") return json({ videos: library.scan(), albums: library.scanAlbums(), selected: desk.selected(), finder: canOpen });
     } else if (path === "/desk") {
       await open(desk.root, false);
       return json({ ok: true });
+    }
+    async function openPack(target: string) {
+      const opened = await open(target, false).then(() => true, () => false);
+      return json({ opened });
+    }
+    const image = /^\/album\/([a-f0-9]{32})\/(\d+|zip|prepare|reveal\/\d+)(?:\?platform=([a-zA-Z][a-zA-Z0-9_-]*))?$/.exec(path);
+    if (image) {
+      const [, id, action, platform] = image;
+      const key = platform ? id + ":" + platform : id;
+      const refs = library.sets.get(key);
+      if (!refs) return fail(404);
+      const reveal = action.startsWith("reveal/");
+      if (post !== (reveal || action === "prepare")) return fail(post ? 404 : 405);
+      if (action === "prepare") return openPack(desk.prepareAlbum(albumPackId(key), refs));
+      if (action === "zip") {
+        if (!canZip(refs)) return fail(413);
+        res.setHeader("Content-Disposition", 'attachment; filename="tietu.zip"');
+        const files = refs.map((ref, index) => [
+          String(index + 1).padStart(3, "0") + extname(ref.path), read(ref),
+        ]);
+        const zip = zipSync(Object.fromEntries(files), { level: 0 });
+        return send(Buffer.from(zip.buffer, zip.byteOffset, zip.length), "application/zip");
+      }
+      const ref = refs[Number(reveal ? action.slice(7) : action)];
+      if (!ref) return fail(404);
+      if (reveal) {
+        closeSync(checkedFD(ref));
+        await open(ref.path, true);
+        return json({ ok: true });
+      }
+      return send(read(ref), /\.png$/i.test(ref.path) ? "image/png" : "image/jpeg");
     }
     const match = /^\/(video|poster|info|copy|extra|prepare|reveal)\/([a-f0-9]{32})(?:\/(\d+))?$/.exec(path);
     if (!match) return fail(404);
@@ -183,12 +197,7 @@ export async function startStudio(store: VideoStore, roots: Roots, port = studio
       await open(v.path, true);
       return json({ ok: true });
     }
-    const target = desk.prepare(v);
-    const opened = await open(target, false).then(
-      () => true,
-      () => false,
-    );
-    return json({ opened });
+    return openPack(desk.prepare(v));
   }
   const server = createServer((req, res) => {
     void route(req, res).catch(() => {

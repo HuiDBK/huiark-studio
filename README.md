@@ -82,11 +82,15 @@ npm start
 {"youtube":{"title":"海边散步","description":"傍晚的海风","tags":["#散步"],"comment":"你喜欢哪一段？"}}
 ```
 
-图文单独放在工作目录的 `assets/tietu/demo/`。将下列 `copy.json` 和对应图片放在一起，刷新后进入「贴图 / 图文」。图片按清单顺序排列，可用方向键或滑动翻页，复制正文和标签，下载单张原图或整套 ZIP。每张 PNG 或 JPEG 最多 20 MiB，整套原图合计超过 60 MiB 时仅提供单张下载。
+图文单独放在工作目录的 `assets/tietu/demo/`。将下列 `copy.json` 和对应图片放在一起，刷新后进入「贴图 / 图文」。图片按清单顺序排列，可用方向键或滑动翻页，复制正文和标签，下载单张原图或整套 ZIP。每张 PNG 或 JPEG 最多 20 MiB，当前选图合计超过 60 MiB 时不提供 ZIP 下载。
 
 ```json
-{"title":"海边散步","body":"从沙滩到灯塔","tags":"#散步 #海边","images":["beach.jpg","light.png"]}
+{"title":"海边散步","body":"从沙滩到灯塔","tags":"#散步 #海边","images":["beach.jpg","light.png"],"platforms":{"wechat":{},"xhs":{"title":"傍晚的灯塔"},"x":{"title":"","images":["light.png"]}}}
 ```
+
+可选的 `platforms` 为各平台覆盖文案和选图。未填写的字段沿用默认值，选图只能取自顶层 `images`，不能重复。上面的 X 示例只使用灯塔图，标题留空。
+
+桌面端用左栏或 ↑↓ 切换作品，用底部缩略图或 ←→ 翻图。「定位原件」在 macOS 和 Windows 选中当前图片，在 Linux 打开所在目录。「准备发布」将当前平台的图片按顺序编号放入发布台，不会自动上传。同盘使用硬链接，原地修改会影响原件。
 
 ## 可选接入飞书 · Agent-Native 三句话协作法
 

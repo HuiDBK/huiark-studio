@@ -80,11 +80,15 @@ Under the workspace, set `video` in `video-projects/demo/dist/manifest.json` to 
 {"youtube":{"title":"Coastal walk","description":"Evening breeze","tags":["#walk"],"comment":"Which view did you like?"}}
 ```
 
-For an image post, place this `copy.json` and the listed PNG or JPEG files in `assets/tietu/demo/` under the workspace. Refresh and open “贴图 / 图文”. Swipe or use arrow keys to browse in list order, copy text and tags, and download originals individually or as a ZIP. Each image can be up to 20 MiB. Sets over 60 MiB support individual downloads only.
+For an image post, place this `copy.json` and the listed PNG or JPEG files in `assets/tietu/demo/` under the workspace. Refresh and open “贴图 / 图文”. Swipe or use arrow keys to browse in list order, copy text and tags, and download originals individually or as a ZIP. Each image can be up to 20 MiB. ZIP downloads are unavailable when the selected images total more than 60 MiB.
 
 ```json
-{"title":"Coastal walk","body":"From the beach to the lighthouse","tags":"#walk #coast","images":["beach.jpg","light.png"]}
+{"title":"Coastal walk","body":"From the beach to the lighthouse","tags":"#walk #coast","images":["beach.jpg","light.png"],"platforms":{"wechat":{},"xhs":{"title":"Lighthouse at dusk"},"x":{"title":"","images":["light.png"]}}}
 ```
+
+Optional `platforms` entries override the default text and image order. Each image must appear in the top-level `images` list and can only be used once per platform. The X example uses only the lighthouse image and omits the title.
+
+On desktop, switch posts with the left sidebar or ↑↓ and browse images with the bottom filmstrip or ←→. “定位原件” selects the image on macOS and Windows or opens its folder on Linux. “准备发布” stages numbered files in platform order without uploading them. On the same volume, editing a hard link also changes the original.
 
 ## Optional Feishu integration · Agent-Native collaboration in three steps
 

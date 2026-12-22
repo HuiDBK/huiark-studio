@@ -1,4 +1,4 @@
-import { renderAlbums } from "./albums.mjs";
+import { renderAlbums, previewAlbum } from "./albums.mjs";
 import { studioNavigation } from "./navigation.mjs";
 import { setupViewer, setupVersionComparison } from "./viewer.mjs";
 import { setupWorkPeek } from "./work-peek.mjs";
@@ -6,6 +6,8 @@ import { loadCopy, mirrorFrame } from "./copy.mjs";
 const $ = (selector) => document.querySelector(selector);
 $("#original").hidden = $("#download").hidden = false;
 const icons = {
+  chevron: "M9 5l7 7-7 7",
+  download: "M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5",
   like: "M3 10h4v11H3z M7 10l5-8q4 0 2 7h6q2 0 1 4l-2 8H7",
   dislike: "M21 14h-4V3h4z M17 14l-5 8q-4 0-2-7H4q-2 0-1-4l2-8h12",
   heart: "M12 21 3 12C-3 4 8 0 12 7C16 0 27 4 21 12Z",
@@ -86,7 +88,7 @@ const matches = (g, key) =>
   key === "star" ? stars.has(g[0].title) : key === "multi" ? versions(g) > 1 : key === "pack" ? g.some((v) => (v.hasCopy || v.extras.length)) : true;
 const description = (g) => versions(g) + " 个版本 · " + g.length + " 个文件";
 async function request(path, post = false) {
-  const r = await fetch(path, post ? { method: "POST", headers: { "X-HuiArk": "studio" } } : {});
+  const r = await fetch(path, post ? { method: "POST", priority: "high", headers: { "X-HuiArk": "studio" } } : {});
   if (!r.ok) throw Error("操作失败，请刷新后检查文件与目录权限。");
   return r.json();
 }
@@ -109,11 +111,52 @@ async function info(v) {
   if (!v.width) Object.assign(v, await request("/info/" + v.id));
   return v;
 }
+// Keep focus and suppress duplicate requests without flashing the global wait cursor.
+async function locate(button, path) {
+  if (button.hasAttribute("aria-busy")) return;
+  button.setAttribute("aria-busy", "true");
+  const label = button.lastChild;
+  const original = label.textContent;
+  const timer = setTimeout(() => {
+    if (label.nodeType === Node.TEXT_NODE) label.textContent = "正在定位…";
+  }, 350);
+  try {
+    await request(path, true);
+  } finally {
+    clearTimeout(timer);
+    if (label.nodeType === Node.TEXT_NODE) label.textContent = original;
+    button.removeAttribute("aria-busy");
+  }
+}
+async function prepareAlbum(path, packId) {
+  const result = await request(path, true);
+  selected = packId;
+  showCurrent();
+  return result.opened ? "已准备好，已打开发布目录。" : "已准备好，请打开工作目录中的发布台。";
+}
+function openAlbum(work, platform, collection = albums) {
+  previewAlbum(work, { el, icon, prepareAlbum, collection, locate: $("#reveal").hidden ? null : locate }, platform);
+}
 function showCurrent() {
   const place = $("#current");
   place.replaceChildren();
   const g = groups.find((g) => g.some((v) => v.id === selected));
-  if (!g) return;
+  if (!g) {
+    if (!selected) return;
+    for (const work of albums) {
+      const platform = work.platforms?.find(view => view.packId === selected);
+      if (!platform && work.packId !== selected) continue;
+      const btn = el("button"), text = el("div"), img = el("img");
+      img.alt = "";
+      img.src = "/album/" + work.id + "/0" + (platform ? "?platform=" + platform.key : "");
+      text.append(el("small", "当前发布 · " + (platform?.label ?? "图文")), el("strong", work.series));
+      btn.append(img, text);
+      btn.onclick = () => openAlbum(work, platform ?? null);
+      place.append(btn);
+      return;
+    }
+    return;
+  }
   const v = g.find((v) => v.id === selected);
   const btn = el("button");
   const text = el("div");
@@ -132,7 +175,7 @@ function render() {
       btn.dataset.filter === "albums" ? albums.length : groups.filter((g) => matches(g, btn.dataset.filter)).length;
   if (filter === "albums") {
     visible = [];
-    const count = renderAlbums(albums, terms, $("#sort").value, works, el, icon);
+    const count = renderAlbums(albums, terms, $("#sort").value, works, el, openAlbum);
     $("#counts").textContent = count + " 套图文";
     $("#empty p").textContent = "没有找到匹配的图文";
     $("#empty").hidden = count !== 0;
@@ -203,7 +246,7 @@ function quickActions(g, v, title) {
   reveal.setAttribute("aria-label", reveal.title);
   reveal.append(icon("folder"));
   reveal.onclick = async () => {
-    try { await request("/reveal/" + v.id, true); }
+    try { await locate(reveal, "/reveal/" + v.id); }
     catch (e) { toast(e.message); }
   };
   star.title = stars.has(v.title) ? "取消收藏" : "收藏";
@@ -447,9 +490,10 @@ for (const action of ["prepare", "reveal", "desk"]) {
   const button = $("#" + action);
   button.onclick = async () => {
     const v = active;
-    button.disabled = true;
+    if (action !== "reveal") button.disabled = true;
     if (action === "prepare") $("#refresh").disabled = true;
     try {
+      if (action === "reveal") return await locate(button, "/reveal/" + v.id);
       const data = await request("/" + action + (action === "desk" ? "" : "/" + v.id), true);
       if (action === "prepare") {
         selected = v.id;

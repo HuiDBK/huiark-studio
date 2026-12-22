@@ -1,3 +1,5 @@
+import { albumStyles } from "./album-styles.js";
+
 const playGlyph = '<svg class="playGlyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l12-7z" fill="currentColor"/></svg>';
 const pauseGlyph = '<svg class="pauseGlyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zm6 0h4v14h-4z" fill="currentColor"/></svg>';
 const replayGlyph = '<svg class="replayGlyph" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v6h6M4.5 10a8 8 0 1 1 .5 6"/></svg>';
@@ -145,22 +147,7 @@ kbd{padding:0 6px;font:13px/19px monospace;background:var(--card);border-radius:
 main{padding:0 var(--pad) 50px;max-width:2000px;margin:auto}
 .bar{justify-content:space-between;margin:9px 0 11px;flex-wrap:wrap}
 nav{gap:26px;overflow-x:auto;white-space:nowrap}nav button{flex:none}
-#works:not(.rows) .album .thumb{aspect-ratio:3/4}
-.album .thumb img{object-fit:contain}
-.album .desc small{color:var(--muted)}
-.albumBar,.albumStage>div{display:flex;align-items:center;justify-content:center;gap:18px}
-.albumBar{justify-content:space-between;padding:6px var(--pad);border-bottom:1px solid var(--line)}
-.albumBody{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,440px);gap:24px;overflow:auto;padding:18px var(--pad);align-items:start}
-.albumStage{display:grid;justify-items:center;gap:10px}
-.albumStage img{display:block;width:min(100%,calc(75dvh - 156px));aspect-ratio:3/4;object-fit:contain;background:var(--paper);border-radius:14px;touch-action:pan-y pinch-zoom}
-.albumStage>div{flex-wrap:wrap;gap:8px 14px}
-.albumStage small:empty{display:none}
-.albumStage a{color:var(--accent);text-underline-offset:4px}
-.albumStage button:disabled{cursor:default;opacity:.4}
-.albumStage .albumSave{color:var(--accent);background:var(--card);border:1px solid currentColor;font-weight:600;min-height:44px;white-space:nowrap}
-.albumStage .albumSave:enabled:hover{background:var(--accent);color:var(--card);border-color:var(--accent)}
-.albumStage .albumSave:disabled{color:var(--muted);background:var(--menu);border-color:var(--line);opacity:1;cursor:wait}
-@media(max-width:800px){.albumBody{grid-template-columns:minmax(0,1fr);gap:8px}.albumStage img{width:min(100%,420px)}}
+${albumStyles}
 nav button{padding:7px 0;gap:7px;font-weight:520;color:var(--muted);position:relative;border-radius:0}
 nav button:hover,nav [aria-current=true]{color:var(--ink);background:transparent}
 nav [aria-current=true]{font-weight:650}
@@ -262,11 +249,11 @@ section{border-top:1px solid var(--line);padding:16px 0;margin-top:20px}
 #extras img{width:36px;height:38px;object-fit:cover;border-radius:4px}
 .actions a{color:var(--accent);text-align:center}
 .actions button,.actions a{justify-content:center;flex:1;border:1px solid var(--line);font-size:14px;font-weight:550;padding:12px 6px}
-#prepare{background:#c5461a;border-color:#c5461a;color:white}
+#prepare,.albumPrepare{background:#c5461a;border-color:#c5461a;color:white}
 #prepareVersion{display:none}
 dialog[data-version-compare] #prepare{gap:5px}
 dialog[data-version-compare] #prepareVersion{display:block;max-width:4em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
-#prepare:hover{background:#a63a15}footer .note,#message{margin-top:11px;font-size:13px}
+#prepare:hover,.albumPrepare:hover{background:#a63a15}footer .note,#message{margin-top:11px;font-size:13px}
 #message{color:var(--accent)}#toast:not(:empty){position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:12px 22px;border-radius:10px;background:var(--ink);color:var(--card)}
 .pager{grid-column:2;font-size:13px;font-variant-numeric:tabular-nums;gap:12px}
 .pager button{padding:9px;border-radius:50%}

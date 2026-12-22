@@ -6,7 +6,7 @@ import { studioNavigation } from "../src/studio/navigation.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, realpathSync, symlinkSync, writeFileSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StudioCache } from "../dist/studio/cache.js";
@@ -208,6 +208,63 @@ test("图文按清单排序，支持下载原图与 ZIP，过滤无效套图", a
   assert.equal(Buffer.from(zip["002.jpg"]).toString(), "second");
   writeFileSync(join(folder, "a.jpg"), "replaced");
   assert.equal((await get(base + "1")).ok, false);
+});
+
+test("图文按平台定位、打包并准备发布，拒绝越界和失效请求", async t => {
+  const workspace = realpathSync(mkdtempSync(join(tmpdir(), "huiark-test-gallery-")));
+  const roots = { workspace, cache: join(workspace, "cache") };
+  const store = new StudioCache(roots.cache);
+  const calls = [];
+  let server;
+  t.after(async () => {
+    await server?.close();
+    store.close();
+    rmSync(workspace, { recursive: true, force: true });
+  });
+  server = await startStudio(store, roots, 0, async (...args) => { calls.push(args); });
+  const get = (path, options) => fetch(server.origin + path, options);
+  const post = path => get(path, { method: "POST", headers: { origin: server.origin, "X-HuiArk": "studio" } });
+  const library = async () => (await get("/library")).json();
+  const dir = join(workspace, "assets", "tietu", "walk");
+  mkdirSync(dir, { recursive: true });
+  const images = ["a.jpg", "b.png", "c.jpg"];
+  for (const name of images) writeFileSync(join(dir, name), name);
+  const save = selection => writeFileSync(join(dir, "copy.json"), JSON.stringify({
+    title: "Walk", body: "Coast", tags: "#walk", images,
+    platforms: {
+      wechat: {}, x: { title: "", body: "Sunset", images: selection },
+      bad: { images: ["../other.png"] }, duplicate: { images: ["a.jpg", "a.jpg"] },
+    },
+  }));
+  save(["c.jpg", "b.png"]);
+  const [album] = (await library()).albums;
+  assert.deepEqual(album.platforms.map(v => v.label), ["微信贴图", "X"]);
+  const [full, short] = album.platforms;
+  assert.deepEqual(full.images, images);
+  assert.deepEqual(albumFields(short).map(f => f.text), ["Sunset", "#walk", "Sunset\n\n#walk"]);
+  const base = "/album/" + album.id + "/";
+  assert.equal((await get(base + "prepare?platform=x")).status, 405);
+  assert.equal((await get(base + "prepare?platform=x", { method: "POST" })).status, 403);
+  assert.equal((await post(base + "prepare?platform=bad")).status, 404);
+  assert.equal((await post(base + "reveal/2?platform=x")).status, 404);
+  assert.equal(await (await get(base + "0?platform=x")).text(), "c.jpg");
+  const zip = unzipSync(new Uint8Array(await (await get(base + "zip?platform=x")).arrayBuffer()));
+  assert.deepEqual(Object.values(zip).map(data => Buffer.from(data).toString()), short.images);
+  assert.ok((await post(base + "reveal/0?platform=x")).ok);
+  assert.deepEqual(calls[0], [join(dir, "c.jpg"), true]);
+  const current = join(workspace, "HuiArk 发布台", "00 当前发布");
+  for (const view of [full, short, short]) {
+    assert.ok((await post(base + "prepare?platform=" + view.key)).ok);
+    assert.deepEqual(calls.at(-1), [current, false]);
+    assert.equal((await library()).selected, view.packId);
+    assert.deepEqual(readdirSync(current).sort().map(name => readFileSync(join(current, name), "utf8")), view.images);
+  }
+  save(["a.jpg"]);
+  const [fresh] = (await library()).albums;
+  assert.equal((await post(base + "prepare?platform=x")).status, 404);
+  writeFileSync(join(dir, "a.jpg"), "changed");
+  assert.equal((await post("/album/" + fresh.id + "/prepare?platform=x")).status, 409);
+  assert.equal(readdirSync(current).length, 2);
 });
 
 test("保存全部按倒序分享，手势过期后复用文件，拦截重复点击", async () => {

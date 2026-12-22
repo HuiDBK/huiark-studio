@@ -14,9 +14,9 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { checkedFD, type Video } from "./library.js";
+import { checkedFD, type FileRef, type Video } from "./library.js";
 
 const directoryLink = process.platform === "win32" ? "junction" : "dir";
 const currentName = "00 当前发布";
@@ -114,19 +114,24 @@ export class Desk {
     if (/^[a-f0-9]{32}$/.test(id) && target === join(this.packs, id)) return id;
   }
   prepare(video: Video) {
+    const name = safeTitle([video.title, video.version, video.format].join(" · "));
+    return this.publish(video.id, [video, ...video.extras], (ref, i) => i ? basename(ref.path) : name + ".mp4");
+  }
+  prepareAlbum(id: string, refs: FileRef[]) {
+    return this.publish(id, refs, (ref, i) => String(i + 1).padStart(3, "0") + extname(ref.path));
+  }
+  private publish(id: string, refs: FileRef[], filename: (ref: FileRef, i: number) => string) {
     this.ensure();
     const selected = this.selected();
     if (entry(this.current) && !selected) throw Error("当前发布已被占用");
-    const pack = join(this.packs, video.id);
+    const pack = join(this.packs, id);
     directory(pack);
-    const name = safeTitle([video.title, video.version, video.format].join(" · "));
-    const links = [video, ...video.extras].map((ref, i) => {
+    const links = refs.map((ref, i) => {
       closeSync(checkedFD(ref));
-      const filename = i ? basename(ref.path) : name + ".mp4";
-      return { path: join(pack, filename), src: ref.path };
+      return { path: join(pack, filename(ref, i)), src: ref.path };
     });
     for (const { path, src } of links) prepareAsset(src, path);
-    if (process.platform === "win32" && selected === video.id) return this.current;
+    if (process.platform === "win32" && selected === id) return this.current;
     const temp = join(this.root, ".next-" + randomUUID());
     symlinkSync(pack, temp, directoryLink);
     try {
